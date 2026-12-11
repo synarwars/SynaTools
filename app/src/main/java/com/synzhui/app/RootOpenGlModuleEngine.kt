@@ -46,7 +46,7 @@ object RootOpenGlModuleEngine {
             val machine=(h[18].toInt() and 255) or ((h[19].toInt() and 255) shl 8)
             require(machine==183||machine==40){"Unsupported ELF architecture in ${lib.name}: $machine"}
         }
-        File(staging,"module.prop").writeText("id=$MODULE\nname=SynZhui OpenGL ES Driver\nversion=1.0\nversionCode=1\nauthor=@synarwars\ndescription=Systemless EGL GLES and vendor asset overlay. Reboot required.\n")
+        File(staging,"module.prop").writeText("id=${'$'}MODULE\nname=SynZhui OpenGL ES Driver\nversion=1.0\nversionCode=1\nauthor=@synarwars\ndescription=Systemless EGL GLES and vendor asset overlay. Reboot required.\n")
         File(staging,"README.txt").writeText("SynZhui OpenGL ES systemless driver overlay\nFiles installed: $copied\nThe archive installer scripts were not executed. This module overlays vendor graphics files device-wide, not per-app. Disable or remove this module to restore stock vendor files.\n")
         val zip=File(context.cacheDir,"synzhui_gles_module.zip")
         ZipOutputStream(zip.outputStream().buffered()).use{out->staging.walkTopDown().filter{it.isFile}.forEach{f->
@@ -57,12 +57,12 @@ object RootOpenGlModuleEngine {
             val path=quote(zip.absolutePath)
             val output=root("""
                 set -e
-                MOD=/data/adb/modules/$MODULE
-                mkdir -p "$MOD"
-                rm -rf "$MOD/system"
-                unzip -oq $path -d "$MOD"
-                chmod 755 "$MOD"
-                chmod 644 "$MOD/module.prop"
+                MOD=/data/adb/modules/${'$'}MODULE
+                mkdir -p "${'$'}MOD"
+                rm -rf "${'$'}MOD/system"
+                unzip -oq $path -d "${'$'}MOD"
+                chmod 755 "${'$'}MOD"
+                chmod 644 "${'$'}MOD/module.prop"
                 echo SYNZHUI_GLES_MODULE_INSTALLED
             """.trimIndent())
             require(output.contains("SYNZHUI_GLES_MODULE_INSTALLED")){"Module install not confirmed: $output"}
@@ -71,7 +71,7 @@ object RootOpenGlModuleEngine {
     }
 
     fun restore():String{
-        val output=root("rm -rf /data/adb/modules/$MODULE; echo SYNZHUI_GLES_MODULE_REMOVED")
+        val output=root("rm -rf /data/adb/modules/${'$'}MODULE; echo SYNZHUI_GLES_MODULE_REMOVED")
         require(output.contains("SYNZHUI_GLES_MODULE_REMOVED")){"Could not remove OpenGL module"}
         return output
     }
