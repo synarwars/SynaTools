@@ -7,17 +7,19 @@
 
 The launcher label is **SYNZ**. The home screen shows **SynZhui** and **created by @synarwars**. Donate opens https://saweria.co/synarwars.
 
-## Build
-
-GitHub Actions assembles the two source trees, applies SynZhui package and branding integration, and builds the full debug APK. Download the **SynZhui-debug** artifact from the Actions run.
-
 ## Graphics paths
 
-- Vulkan uses the K-derived custom Vulkan driver patching pipeline.
-- OpenGL ES is routed through the ANGLE path provided by the K source.
-- Universal mode removes the Adreno-only catalog filter for generic Vulkan driver bundles.
+- **Vulkan:** K-derived custom Vulkan driver patching and APK injection.
+- **OpenGL ES:** the existing K-derived ANGLE route, which translates OpenGL ES calls through the selected Vulkan driver.
+- **Universal:** disables the Adreno-only compatibility filter so generic Vulkan driver bundles can be used on supported non-Adreno GPUs.
 
-OpenGL ES through ANGLE is not the same mechanism as replacing a vendor's native GLES implementation. Native GLES vendor-library injection is not claimed by this build.
+ANGLE routing is not the same as replacing the device's native vendor GLES libraries. Native GLES vendor-library injection is not claimed by this build.
+
+Driver archives are retained as complete ZIP bundles. The app stages the full archive and extracts its sidecar files (metadata, JSON, libraries and related files) rather than reducing every archive to one Vulkan `.so`.
+
+## Build
+
+GitHub Actions assembles the C source release and K source tree, applies SynZhui package/branding integration, and builds the full debug APK. Download the **SynZhui-debug** artifact from the Actions run.
 
 ## Licensing
 
