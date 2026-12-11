@@ -187,7 +187,12 @@ jobs:
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
           echo "Workspace: $PWD"
-          APK="$(find "$GITHUB_WORKSPACE/app/build/outputs/apk/full/debug" -maxdepth 1 -name '*.apk' -print -quit)"
+          APK="$(find "$GITHUB_WORKSPACE/app/build/outputs/apk/full/debug" -maxdepth 1 -name '*x86_64*.apk' -print -quit)"
+          if [[ -z "$APK" ]]; then
+            echo 'No x86_64 APK found. Available APKs:'
+            find "$GITHUB_WORKSPACE/app/build/outputs/apk" -type f -name '*.apk' -print
+            exit 1
+          fi
           if [[ -z "$APK" ]]; then
             echo 'APK was not found. Build output inventory:'
             find "$GITHUB_WORKSPACE/app/build/outputs" -maxdepth 6 -type f -print || true
