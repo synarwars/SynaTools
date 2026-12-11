@@ -142,10 +142,10 @@ jobs:
           if key_import not in source:
               raise SystemExit(f"KeyStore import missing in {signer}")
           if bc_import not in source:
-              source = source.replace(key_import, key_import + "\\n" + bc_import, 1)
+              source = source.replace(key_import, key_import + "\n" + bc_import, 1)
           source = source.replace("import java.security.Security\\n", "")
           default_call = 'KeyStore.getInstance("PKCS12")'
-          explicit_call = 'KeyStore.getInstance("PKCS12", bcProvider)'
+          explicit_call = 'KeyStore.getInstance("PKCS12", BouncyCastleProvider())'
           if default_call in source:
               source = source.replace(default_call, 'KeyStore.getInstance("PKCS12", BouncyCastleProvider())')
           if default_call in source or explicit_call not in source:
@@ -163,7 +163,7 @@ jobs:
           if dep not in gradle:
               if "dependencies {" not in gradle:
                   raise SystemExit(f"No dependencies block in {gradle_file}")
-              gradle_file.write_text(gradle.replace("dependencies {", "dependencies {\\n    " + dep, 1))
+              gradle_file.write_text(gradle.replace("dependencies {", "dependencies {\n    " + dep, 1))
           if dep not in gradle_file.read_text():
               raise SystemExit(f"BC dependency missing from {gradle_file}")
 
