@@ -37,8 +37,8 @@ object AppPatchEngine {
         require(report.installerType != "Recovery-flashable ZIP"){"Recovery installers cannot be injected into an app"}
         require(report.nativeLibraryCount > 0){"Driver bundle contains no native libraries"}
         require(report.architectures.isEmpty() || report.architectures.any{it.contains("arm64-v8a")}){"Driver bundle has no arm64-v8a library"}
-        require(report.gpuFamily.contains("Adreno",true)){"This bootstrap currently supports Adreno Vulkan bundles only"}
         require(report.graphicsApi.contains("Vulkan",true)){"Selected package does not contain a detected Vulkan driver"}
+        require(!turbo || report.gpuFamily.contains("Adreno",true)){"Adreno turbo is available only for Adreno bundles"}
         val packageModule=ApkModule.loadApkFile(apkFile)
         val unsigned=File.createTempFile("synzhui_unsigned_",".apk",context.cacheDir)
         try {
