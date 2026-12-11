@@ -80,9 +80,48 @@ class GamingToolsActivity : ComponentActivity() {
         .map{AppRow(packageManager.getApplicationLabel(it).toString(),it.packageName,it.category==ApplicationInfo.CATEGORY_GAME)}
         .sortedWith(compareByDescending<AppRow>{it.game}.thenBy{it.label.lowercase(Locale.ROOT)})
     private fun showApps(){
-        base("APP LIBRARY");val apps=runCatching{installedApps()}.getOrDefault(emptyList())
-        addNote("Found ${apps.size} launchable apps. Android game-category metadata may be incomplete.")
-        apps.forEach{app->addTile((if(app.game)"🎮 " else "")+app.label,app.pkg){selectedPackage=app.pkg;showAppDetail(app)}}
+        base("APP LIBRARY")
+        val apps=runCatching{installedApps()}.getOrDefault(emptyList())
+        addNote("Found ${apps.size} launchable apps. Search by app name or package name.")
+        val search=EditText(this).apply{
+            hint="Search app / package name"
+            singleLine=true
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            setPadding(dp(12),dp(10),dp(12),dp(10))
+        }
+        content().addView(search,LinearLayout.LayoutParams(-1,-2))
+        val results=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        content().addView(results,LinearLayout.LayoutParams(-1,-2))
+        fun render(query:String){
+            results.removeAllViews()
+            val q=query.trim().lowercase(Locale.ROOT)
+            val matches=apps.filter{q.isBlank()||it.label.lowercase(Locale.ROOT).contains(q)||it.pkg.lowercase(Locale.ROOT).contains(q)}
+            if(matches.isEmpty()){
+                val empty=TextView(this).apply{text="No matching apps.";setTextColor(Color.LTGRAY);setPadding(0,dp(12),0,dp(12))}
+                results.addView(empty)
+            }else matches.forEach{app->
+                val label=(if(app.game)"🎮 " else "")+app.label
+                addSearchResult(results,label,app.pkg){selectedPackage=app.pkg;showAppDetail(app)}
+            }
+        }
+        search.addTextChangedListener(object:android.text.TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){render(s?.toString().orEmpty())}
+            override fun afterTextChanged(s:android.text.Editable?){}
+        })
+        render("")
+    }
+    private fun addSearchResult(parent:LinearLayout,title:String,subtitle:String,onClick:()->Unit){
+        val item=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(12),dp(12),dp(12),dp(12))
+            setBackgroundColor(Color.rgb(32,35,38))
+            isClickable=true;isFocusable=true;setOnClickListener{onClick()}
+        }
+        item.addView(TextView(this).apply{text=title;textSize=15f;setTextColor(Color.rgb(174,239,91));typeface=android.graphics.Typeface.DEFAULT_BOLD})
+        item.addView(TextView(this).apply{text=subtitle;textSize=11f;setTextColor(Color.LTGRAY);setPadding(0,dp(4),0,0)})
+        parent.addView(item,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
     }
     private fun showAppDetail(app:AppRow){
         getSharedPreferences("synzhui_gaming",MODE_PRIVATE).edit().putString("active_game_package",app.pkg).apply()
