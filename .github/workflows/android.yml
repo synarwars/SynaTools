@@ -191,8 +191,14 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            APK="$(find app/build/outputs/apk/full/debug -maxdepth 1 -name '*.apk' | head -n 1)"
-            test -n "$APK"
+            cd "$GITHUB_WORKSPACE"
+            echo "Workspace: $PWD"
+            APK="$(find "$GITHUB_WORKSPACE/app/build/outputs/apk/full/debug" -maxdepth 1 -name '*.apk' -print -quit)"
+            if [ -z "$APK" ]; then
+              echo 'APK was not found. Build output inventory:'
+              find "$GITHUB_WORKSPACE/app/build/outputs" -maxdepth 6 -type f -print || true
+              exit 1
+            fi
             echo "Testing APK: $APK"
             adb install -r "$APK"
             BADGING="$(aapt dump badging "$APK")"
