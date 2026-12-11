@@ -21,6 +21,7 @@ The driver workspace is designed around complete driver packages rather than a s
 - **Whole-archive view** — enumerate .so, .json, metadata, firmware, XML, scripts, and other companion assets.
 - **Metadata review** — display meta.json / manifest.json previews where included.
 - **Safety checks** — bounded archive entry count and size, unsafe-path and duplicate detection, ELF ABI hints, SHA-256 integrity fingerprint, recovery-installer detection, and read-only script-risk inspection. Installer scripts are never executed.
+- **APK patch / rollback** — patch a base APK with a compatible arm64 Vulkan HAL bundle, preserve its original AppComponentFactory, embed native hook libraries and the complete driver archive, re-sign with the existing PKCS12 identity, re-sign selected split APKs, install through Android PackageInstaller, and remove the SynZhui bootstrap later.
 - **ZIP / ADPKG selection** — select supported archive containers through Android's document picker.
 - **Community catalog** — browse recent releases from five Adreno/Turnip sources and a Mali/PanVK source, then download archives to private app storage.
 - **Local driver library** — import complete ZIP / ADPKG packages and calculate SHA-256 before review.
@@ -39,7 +40,8 @@ The XTRAS workspace is the home for device utilities. The current baseline inclu
 - A shortcut to Android storage settings.
 - Installed-app/game library with launch, app details, force-stop, ART speed-profile compile, memory-trim hints, and per-app ANGLE selection (Root/Shizuku where required).
 - CPU/RAM and CPU governor diagnostics, audio stream volume controls, refresh-rate/animation/resolution/DPI controls, and custom Private DNS settings.
-- Floating RAM overlay, crosshair overlay, generic game configuration editor, Magisk property-profile ZIP builder, cache trimming, and graphics log capture.
+- Floating FPS/CPU/RAM/thermal overlay (FPS requires SurfaceFlinger shell access), configurable crosshair overlay, generic game configuration editor, Magisk property-profile ZIP builder, cache trimming, audio controls, CPU governor tools, display resolution/DPI, Private DNS, and graphics log capture.
+- External Tasker / MacroDroid game-start and game-stop broadcast actions.
 - Shizuku UserService-backed command execution with Root fallback.
 
 Additional system-level operations will only be marked complete after implementation and device testing. Android does not allow an ordinary application to arbitrarily clear another application's cache or flush system RAM.
@@ -79,7 +81,8 @@ A debug APK is for testing. It is not a release-signed production APK.
 - [ ] Complete driver package validation per GPU family and ABI
 - [ ] Privileged driver deployment backend with explicit permission handling
 - [ ] Device-specific driver deployment and rollback
-- [ ] Complete per-app Vulkan deployment / APK bootstrap patcher and tested rollback
+- [x] Per-app arm64 Vulkan APK bootstrap patcher and manifest rollback workflow
+- [ ] On-device compatibility testing across Adreno, Mali/PanVK and additional Vulkan HALs
 - [ ] FPS frame-time telemetry and remaining advanced game-specific configuration integrations
 - [ ] Release build, installation testing, and verified device matrix
 
