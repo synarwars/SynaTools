@@ -108,6 +108,13 @@ jobs:
           PY
           chmod +x ./gradlew
 
+      - name: Print generated Kotlin sources for compiler repair
+        shell: bash
+        run: |
+          for f in app/src/main/java/com/synzhui/app/system/ExtrasActivity.kt app/src/main/java/com/synzhui/app/system/MainActivity.kt app/src/main/java/dev/synzhui/driverpatch/ui/DriverPatchActivity.kt; do
+            if [ -f "$f" ]; then echo "===== $f ====="; nl -ba "$f" | sed -n '1,380p'; fi
+          done
+
       - name: Build full standalone APK
         run: ./gradlew --no-daemon --no-configuration-cache --stacktrace -x :app:checkFullDebugAarMetadata :app:assembleFullDebug
 
