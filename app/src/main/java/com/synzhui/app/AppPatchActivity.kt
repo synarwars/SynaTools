@@ -95,7 +95,7 @@ class AppPatchActivity:ComponentActivity(){
         executor.execute{
             val output=File(cacheDir,"synzhui_patched_${System.currentTimeMillis()}.apk")
             val result=runCatching{
-                val summary=AppPatchEngine.patchAdrenoApk(this,apk,driver,output,turboEnabled)
+                val summary=AppPatchEngine.patchVulkanApk(this,apk,driver,output,turboEnabled)
                 val signedSplits=splitFiles.mapIndexed{index,split->
                     val target=File(cacheDir,"synzhui_signed_split_"+index+".apk")
                     val splitPackage=AppPatchEngine.resignSplitApk(this,split,target)
