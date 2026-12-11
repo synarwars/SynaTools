@@ -343,6 +343,9 @@ class MainActivity : ComponentActivity() {
     private fun showExtras() {
         setContentView(page())
         brand("XTRAS  /  Device utilities")
+        tile("Gaming workspace", "Game library, app optimization, display tuning, overlays, DNS, configuration editor, logs and automation.") {
+            startActivity(Intent(this, GamingToolsActivity::class.java))
+        }
         tile("Root / Shizuku access", "Check available privilege without changing system files.") {
             checkPrivilegeAccess()
         }
