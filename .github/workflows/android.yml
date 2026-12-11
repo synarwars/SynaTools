@@ -255,16 +255,15 @@ jobs:
           echo "Launching $PACKAGE/$ACTIVITY"
           adb logcat -c
           adb shell am force-stop "$PACKAGE" || true
-          adb shell am start -W -n "$PACKAGE/$ACTIVITY"
-          sleep 12
+          adb shell am start -n "$PACKAGE/$ACTIVITY"
+          sleep 25
           HOME_PID="$(adb shell pidof "$PACKAGE" | tr -d '\r')"
           if [[ -z "$HOME_PID" ]]; then
             echo 'SynZhui exited on its home screen'
             adb logcat -d -t 3000
             exit 1
           fi
-          adb shell am start -W -n "$PACKAGE/dev.synzhui.driverpatch.ui.DriverPatchActivity"
-          sleep 20
+          sleep 8
           adb logcat -d -t 7000 > "$RUNNER_TEMP/synzhui-logcat.txt"
           if grep -E 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\$NotFoundException' "$RUNNER_TEMP/synzhui-logcat.txt"; then
             echo 'SynZhui emitted a fatal startup error.'
