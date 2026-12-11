@@ -62,6 +62,7 @@ class GamingToolsActivity : ComponentActivity() {
         addTile("CPU / kernel profile","Inspect CPU frequencies and available governors."){showKernelInfo()}
         addTile("Performance overlay","Floating RAM status panel."){toggleOverlay(PerformanceOverlayService::class.java)}
         addTile("Crosshair overlay","Floating crosshair for compatible games."){toggleOverlay(CrosshairOverlayService::class.java)}
+        addTile("Crosshair settings","Adjust crosshair size and color."){showCrosshairSettings()}
         addSection("Display / network / configuration")
         addTile("Display tuning","Refresh rate and animation scales."){showDisplayTools()}
         addTile("Gaming DNS","Open Android Private DNS settings."){openPrivateDns()}
@@ -225,6 +226,35 @@ class GamingToolsActivity : ComponentActivity() {
         addButton("Developer options"){startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))}
         addButton("Shizuku setup"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://shizuku.rikka.app/")))}
     }
+    private fun showCrosshairSettings(){
+        base("CROSSHAIR SETTINGS")
+        val prefs=getSharedPreferences("synzhui_crosshair",MODE_PRIVATE)
+        val size=prefs.getInt("size",10)
+        addNote("Crosshair is a simple overlay. Some games hide overlays or block them in protected modes.")
+        val slider=SeekBar(this).apply{max=24;progress=size-4}
+        content().addView(slider,LinearLayout.LayoutParams(-1,-2))
+        val value=TextView(this).apply{text="Size: $size dp";setTextColor(silver)}
+        content().addView(value)
+        slider.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(bar:SeekBar?,p:Int,fromUser:Boolean){value.text="Size: "+(p+4)+" dp"}
+            override fun onStartTrackingTouch(bar:SeekBar?){}
+            override fun onStopTrackingTouch(bar:SeekBar?){}
+        })
+        val colors=listOf("Lime" to Color.rgb(174,239,91),"White" to Color.WHITE,"Red" to Color.RED,"Cyan" to Color.CYAN)
+        val group=RadioGroup(this).apply{orientation=RadioGroup.VERTICAL}
+        colors.forEachIndexed{index,pair->
+            val radio=RadioButton(this).apply{text=pair.first;setTextColor(silver);id=100+index}
+            group.addView(radio)
+            if(prefs.getInt("color",Color.rgb(174,239,91))==pair.second)group.check(radio.id)
+        }
+        content().addView(group)
+        addButton("Save crosshair appearance"){
+            val chosen=colors.getOrNull((group.checkedRadioButtonId-100).coerceAtLeast(0))?.second?:Color.rgb(174,239,91)
+            prefs.edit().putInt("size",slider.progress+4).putInt("color",chosen).apply()
+            if(CrosshairOverlayService.running){stopService(Intent(this,CrosshairOverlayService::class.java));if(Settings.canDrawOverlays(this))startForegroundService(Intent(this,CrosshairOverlayService::class.java))}
+            toast("Crosshair settings saved")
+        }
+    }
     private fun toggleOverlay(service:Class<out Service>){
         if(!Settings.canDrawOverlays(this)){startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")));toast("Grant overlay permission and tap again");return}
         val intent=Intent(this,service)
@@ -345,11 +375,13 @@ class CrosshairOverlayService:Service(){
             startForeground(1202,Notification.Builder(this,"synzhui_crosshair").setSmallIcon(android.R.drawable.ic_menu_compass).setContentTitle("SynZhui crosshair active").build())
         }
         if(!Settings.canDrawOverlays(this)){stopSelf();return}
+        val prefs=getSharedPreferences("synzhui_crosshair",MODE_PRIVATE)
         cross=object:View(this){
-            private val paint=android.graphics.Paint(3).apply{color=Color.rgb(174,239,91);strokeWidth=2f;style=android.graphics.Paint.Style.STROKE}
-            override fun onDraw(c:android.graphics.Canvas){super.onDraw(c);val x=width/2f;val y=height/2f;val r=10f;c.drawLine(x-r*2,y,x-r*.5f,y,paint);c.drawLine(x+r*.5f,y,x+r*2,y,paint);c.drawLine(x,y-r*2,x,y-r*.5f,paint);c.drawLine(x,y+r*.5f,x,y+r*2,paint);c.drawCircle(x,y,2f,paint)}
+            private val radius=prefs.getInt("size",10).toFloat()
+            private val paint=android.graphics.Paint(3).apply{color=prefs.getInt("color",Color.rgb(174,239,91));strokeWidth=2f;style=android.graphics.Paint.Style.STROKE}
+            override fun onDraw(c:android.graphics.Canvas){super.onDraw(c);val x=width/2f;val y=height/2f;val r=radius;c.drawLine(x-r*2,y,x-r*.5f,y,paint);c.drawLine(x+r*.5f,y,x+r*2,y,paint);c.drawLine(x,y-r*2,x,y-r*.5f,paint);c.drawLine(x,y+r*.5f,x,y+r*2,paint);c.drawCircle(x,y,2f,paint)}
         }
-        val p=WindowManager.LayoutParams(64,64,if(Build.VERSION.SDK_INT>=26)WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.CENTER}
+        val p=WindowManager.LayoutParams(dp(100),dp(100),if(Build.VERSION.SDK_INT>=26)WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.CENTER}
         wm=getSystemService(WINDOW_SERVICE) as WindowManager;wm?.addView(cross,p)
     }
     override fun onDestroy(){running=false;runCatching{wm?.removeView(cross)};super.onDestroy()}
