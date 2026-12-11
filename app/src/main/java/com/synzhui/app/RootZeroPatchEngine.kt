@@ -32,7 +32,7 @@ object RootZeroPatchEngine {
         val staging=File(context.cacheDir,"synzhui_vk_module").apply{deleteRecursively();mkdirs()}
         val libDir=File(staging,"system/$rel").apply{mkdirs()}
         icd.copyTo(File(libDir,"vulkan.$hw.so"),true);icd.delete()
-        File(staging,"module.prop").writeText("id=$MODULE\nname=SynZhui Vulkan Root Zero-Patch\nversion=1.0\nversionCode=1\nauthor=@synarwars\ndescription=Per-app GraphicsEnvironment Vulkan driver carrier\n")
+        File(staging,"module.prop").writeText("id=${'$'}MODULE\nname=SynZhui Vulkan Root Zero-Patch\nversion=1.0\nversionCode=1\nauthor=@synarwars\ndescription=Per-app GraphicsEnvironment Vulkan driver carrier\n")
         File(staging,"system.prop").writeText("ro.gfx.driver.0=${carrier.first}\n")
         val zip=File(context.cacheDir,"synzhui_vk_module.zip")
         ZipOutputStream(zip.outputStream().buffered()).use{out->staging.walkTopDown().filter{it.isFile}.forEach{f->
@@ -42,25 +42,25 @@ object RootZeroPatchEngine {
         val pkg=quote(packageName);val carrierPkg=quote(carrier.first);val zipPath=quote(zip.absolutePath)
         val script="""
             set -e
-            MOD=/data/adb/modules/$MODULE
+            MOD=/data/adb/modules/${'$'}MODULE
             mkdir -p "$STATE/optin"
             if [ ! -f "$STATE/stock_driver_prop" ]; then getprop ro.gfx.driver.0 > "$STATE/stock_driver_prop"; fi
             if [ ! -f "$STATE/optin/$packageName" ]; then
-              CUR=$(settings get global updatable_driver_production_opt_in_apps); [ "$CUR" = null ] && CUR=""
-              case ",$CUR," in *",$packageName,"*) echo preexisting > "$STATE/optin/$packageName";; *) echo added > "$STATE/optin/$packageName";; esac
+              CUR=$(settings get global updatable_driver_production_opt_in_apps); [ "${'$'}CUR" = null ] && CUR=""
+              case ",${'$'}CUR," in *",$packageName,"*) echo preexisting > "$STATE/optin/$packageName";; *) echo added > "$STATE/optin/$packageName";; esac
             fi
-            mkdir -p "$MOD"
-            unzip -oq $zipPath -d "$MOD"
-            chmod 755 "$MOD"; chmod 644 "$MOD/module.prop" "$MOD/system.prop"
+            mkdir -p "${'$'}MOD"
+            unzip -oq $zipPath -d "${'$'}MOD"
+            chmod 755 "${'$'}MOD"; chmod 644 "${'$'}MOD/module.prop" "${'$'}MOD/system.prop"
             if command -v magisk >/dev/null 2>&1; then magisk resetprop ro.gfx.driver.0 $carrierPkg || true
             elif [ -x /data/adb/ksu/bin/resetprop ]; then /data/adb/ksu/bin/resetprop ro.gfx.driver.0 $carrierPkg || true
             elif [ -x /data/adb/ap/bin/resetprop ]; then /data/adb/ap/bin/resetprop ro.gfx.driver.0 $carrierPkg || true; fi
-            CUR=$(settings get global updatable_driver_production_opt_in_apps); [ "$CUR" = null ] && CUR=""
-            case ",$CUR," in *",$packageName,"*) :;; *) settings put global updatable_driver_production_opt_in_apps "${'$'}{CUR:+${'$'}CUR,}$packageName";; esac
+            CUR=$(settings get global updatable_driver_production_opt_in_apps); [ "${'$'}CUR" = null ] && CUR=""
+            case ",${'$'}CUR," in *",$packageName,"*) :;; *) settings put global updatable_driver_production_opt_in_apps "${'$'}{CUR:+${'$'}CUR,}$packageName";; esac
             OUT=$(settings get global updatable_driver_production_opt_out_apps)
-            if [ "$OUT" != null ] && [ -n "$OUT" ]; then
-              NEW=$(printf '%s' "$OUT" | tr ',' '\\n' | grep -vxF $pkg | tr '\\n' ',' | sed 's/,$//')
-              if [ -n "$NEW" ]; then settings put global updatable_driver_production_opt_out_apps "$NEW"; else settings delete global updatable_driver_production_opt_out_apps; fi
+            if [ "${'$'}OUT" != null ] && [ -n "${'$'}OUT" ]; then
+              NEW=$(printf '%s' "${'$'}OUT" | tr ',' '\\n' | grep -vxF $pkg | tr '\\n' ',' | sed 's/,$//')
+              if [ -n "${'$'}NEW" ]; then settings put global updatable_driver_production_opt_out_apps "${'$'}NEW"; else settings delete global updatable_driver_production_opt_out_apps; fi
             fi
             am force-stop $pkg
             echo SYNZHUI_ROOT_APPLY_OK
@@ -75,25 +75,25 @@ object RootZeroPatchEngine {
         val pkg=quote(packageName)
         val script="""
             set -e
-            CUR=$(settings get global updatable_driver_production_opt_in_apps); [ "$CUR" = null ] && CUR=""
-            NEW=$(printf '%s' "$CUR" | tr ',' '\\n' | grep -vxF $pkg | tr '\\n' ',' | sed 's/,$//')
-            if [ -n "$NEW" ]; then settings put global updatable_driver_production_opt_in_apps "$NEW"; else settings delete global updatable_driver_production_opt_in_apps; fi
+            CUR=$(settings get global updatable_driver_production_opt_in_apps); [ "${'$'}CUR" = null ] && CUR=""
+            NEW=$(printf '%s' "${'$'}CUR" | tr ',' '\\n' | grep -vxF $pkg | tr '\\n' ',' | sed 's/,$//')
+            if [ -n "${'$'}NEW" ]; then settings put global updatable_driver_production_opt_in_apps "${'$'}NEW"; else settings delete global updatable_driver_production_opt_in_apps; fi
             if [ -f "$STATE/optin/$packageName" ]; then
               MARK=$(cat "$STATE/optin/$packageName")
-              if [ "$MARK" = preexisting ]; then
-                CUR=$(settings get global updatable_driver_production_opt_in_apps); [ "$CUR" = null ] && CUR=""
-                case ",$CUR," in *",$packageName,"*) :;; *) settings put global updatable_driver_production_opt_in_apps "${'$'}{CUR:+${'$'}CUR,}$packageName";; esac
+              if [ "${'$'}MARK" = preexisting ]; then
+                CUR=$(settings get global updatable_driver_production_opt_in_apps); [ "${'$'}CUR" = null ] && CUR=""
+                case ",${'$'}CUR," in *",$packageName,"*) :;; *) settings put global updatable_driver_production_opt_in_apps "${'$'}{CUR:+${'$'}CUR,}$packageName";; esac
               fi
               rm -f "$STATE/optin/$packageName"
             fi
             CUR=$(settings get global updatable_driver_production_opt_in_apps)
-            if [ "$CUR" = null ] || [ -z "$CUR" ]; then
-              rm -rf /data/adb/modules/$MODULE
+            if [ "${'$'}CUR" = null ] || [ -z "${'$'}CUR" ]; then
+              rm -rf /data/adb/modules/${'$'}MODULE
               if [ -f "$STATE/stock_driver_prop" ]; then
                 STOCK=$(cat "$STATE/stock_driver_prop")
-                if command -v magisk >/dev/null 2>&1; then magisk resetprop ro.gfx.driver.0 "$STOCK" || true
-                elif [ -x /data/adb/ksu/bin/resetprop ]; then /data/adb/ksu/bin/resetprop ro.gfx.driver.0 "$STOCK" || true
-                elif [ -x /data/adb/ap/bin/resetprop ]; then /data/adb/ap/bin/resetprop ro.gfx.driver.0 "$STOCK" || true; fi
+                if command -v magisk >/dev/null 2>&1; then magisk resetprop ro.gfx.driver.0 "${'$'}STOCK" || true
+                elif [ -x /data/adb/ksu/bin/resetprop ]; then /data/adb/ksu/bin/resetprop ro.gfx.driver.0 "${'$'}STOCK" || true
+                elif [ -x /data/adb/ap/bin/resetprop ]; then /data/adb/ap/bin/resetprop ro.gfx.driver.0 "${'$'}STOCK" || true; fi
                 rm -f "$STATE/stock_driver_prop"
               fi
             fi
@@ -124,8 +124,8 @@ object RootZeroPatchEngine {
         val p=nativeDir.absolutePath
         require(p.startsWith("/system/")||p.startsWith("/system_ext/")||p.startsWith("/product/")||p.startsWith("/vendor/")||p.startsWith("/odm/")){"Carrier path is not on a system partition: $p"}
         return when{
-            p.startsWith("/system/")->p.removePrefix("/")
-            else->"system/"+p.removePrefix("/")
+            p.startsWith("/system/")->p.removePrefix("/system/")
+            else->p.removePrefix("/")
         }
     }
 
