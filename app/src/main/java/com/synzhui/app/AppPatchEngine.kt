@@ -29,7 +29,7 @@ object AppPatchEngine {
     private const val SIGNING_PASSWORD="kaosgfx"
     private val nativeNames=listOf("libsynzhui_bridge.so","libmain_hook.so","libhook_impl.so","libfile_redirect_hook.so","libgsl_alloc_hook.so")
 
-    fun patchAdrenoApk(context:Context,apkFile:File,driverZip:File,output:File,turbo:Boolean=false):AppPatchSummary {
+    fun patchVulkanApk(context:Context,apkFile:File,driverZip:File,output:File,turbo:Boolean=false):AppPatchSummary {
         require(Build.SUPPORTED_ABIS.contains("arm64-v8a")){"This patcher currently requires arm64-v8a"}
         require(driverZip.length() <= 256L * 1024L * 1024L){"Driver archive is too large for safe in-memory APK injection"}
         val report=DriverBundleAnalyzer.analyze(driverZip)
