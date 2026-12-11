@@ -141,7 +141,9 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
 
     private static boolean safePath(String path) {
         if (path == null || path.length() == 0 || path.startsWith("/") || path.indexOf(92) >= 0 || path.indexOf(0) >= 0) return false;
-        String[] parts = path.split("/");
+        String normalized = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        if (normalized.length() == 0) return false;
+        String[] parts = normalized.split("/");
         for (String part : parts) if (part.length() == 0 || ".".equals(part) || "..".equals(part)) return false;
         return true;
     }
@@ -201,13 +203,12 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
         file.delete();
     }
 
-    @Override public Application instantiateApplication(ClassLoader cl, String name) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
-        initialize(getApplicationInfoSafe());
-        return originalFactory != null ? originalFactory.instantiateApplication(cl, name) : super.instantiateApplication(cl, name);
+    @Override public ClassLoader instantiateClassLoader(ClassLoader cl, ApplicationInfo info) {
+        initialize(info);
+        return originalFactory != null ? originalFactory.instantiateClassLoader(cl, info) : super.instantiateClassLoader(cl, info);
     }
-    private ApplicationInfo getApplicationInfoSafe() {
-        try { return android.app.ActivityThread.currentApplication() == null ? null : android.app.ActivityThread.currentApplication().getApplicationInfo(); }
-        catch (Throwable ignored) { return null; }
+    @Override public Application instantiateApplication(ClassLoader cl, String name) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+        return originalFactory != null ? originalFactory.instantiateApplication(cl, name) : super.instantiateApplication(cl, name);
     }
     @Override public Activity instantiateActivity(ClassLoader cl, String name, Intent intent) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
         return originalFactory != null ? originalFactory.instantiateActivity(cl, name, intent) : super.instantiateActivity(cl, name, intent);
