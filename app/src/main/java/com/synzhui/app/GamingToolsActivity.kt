@@ -225,7 +225,7 @@ class GamingToolsActivity : ComponentActivity() {
         else{if(CrosshairOverlayService.running)stopService(intent)else if(Build.VERSION.SDK_INT>=26)startForegroundService(intent) else startService(intent)}
         toast("Overlay toggle requested")
     }
-    private var moduleProps=linkedMapOf<String,String>()
+    private var moduleProps: MutableMap<String,String> = linkedMapOf()
     private fun promptModule(){
         val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),0,dp(16),0)}
         val profile=EditText(this).apply{hint="Profile name"}
