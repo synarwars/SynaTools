@@ -312,7 +312,7 @@ class PerformanceOverlayService:Service(){
     }.getOrNull()
     private val ticker=object:Runnable{override fun run(){
         val mem=ActivityManager.MemoryInfo();(getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)
-        val cpu=cpuLoad()?.toString()+"%" ?: "…"
+        val cpu=cpuLoad()?.let{"$it%"} ?: "…"
         val power=getSystemService(POWER_SERVICE) as PowerManager
         val thermal=when(power.currentThermalStatus){PowerManager.THERMAL_STATUS_NONE->"OK";PowerManager.THERMAL_STATUS_LIGHT->"LIGHT";PowerManager.THERMAL_STATUS_MODERATE->"MOD";PowerManager.THERMAL_STATUS_SEVERE->"SEV";PowerManager.THERMAL_STATUS_CRITICAL->"CRIT";else->"HOT"}
         val battery=registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))
