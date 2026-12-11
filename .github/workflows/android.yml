@@ -61,6 +61,7 @@ jobs:
           cp -a "$RUNNER_TEMP/libadrenotools" third_party/libadrenotools
           find . -name 'build.gradle.kts' -type f -exec sed -i 's/compileSdk = 37/compileSdk = 36/g' {} +
           sed -i 's/ksp = "2.3.14"/ksp = "2.3.14"/' gradle/libs.versions.toml
+          grep -rl 'import com.synzhui.app.system.MainActivity' app --include='*.kt' | xargs -r sed -i 's/import com.synzhui.app.system.MainActivity/import com.synzhui.app.MainActivity/g'
           python3 - <<'PY'
           from pathlib import Path
           p = Path("app/src/full/java/com/synzhui/app/screens/gaming/network/VpnFirewallService.kt")
