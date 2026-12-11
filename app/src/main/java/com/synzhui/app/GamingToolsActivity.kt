@@ -85,6 +85,7 @@ class GamingToolsActivity : ComponentActivity() {
         apps.forEach{app->addTile((if(app.game)"🎮 " else "")+app.label,app.pkg){selectedPackage=app.pkg;showAppDetail(app)}}
     }
     private fun showAppDetail(app:AppRow){
+        getSharedPreferences("synzhui_gaming",MODE_PRIVATE).edit().putString("active_game_package",app.pkg).apply()
         base("APP PROFILE");addNote("${app.label}\n${app.pkg}")
         addButton("Launch app"){packageManager.getLaunchIntentForPackage(app.pkg)?.let{startActivity(it)}?:toast("No launch activity")}
         addButton("Open Android app info / storage"){startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:${app.pkg}")))}
@@ -332,6 +333,26 @@ class PerformanceOverlayService:Service(){
     private val handler=Handler(Looper.getMainLooper())
     private var previousTotal=0L
     private var previousIdle=0L
+    @Volatile private var fpsText="FPS —"
+    @Volatile private var fpsQuerying=false
+    private var fpsUpdatedAt=0L
+    private fun requestFps(){
+        val now=System.currentTimeMillis()
+        if(fpsQuerying||now-fpsUpdatedAt<3500)return
+        val pkg=getSharedPreferences("synzhui_gaming",MODE_PRIVATE).getString("active_game_package",null)?:return
+        fpsQuerying=true;fpsUpdatedAt=now
+        Thread{
+            val result=runCatching{
+                val escaped=pkg.replace("'","'\\''")
+                val command="P='$escaped'; LAYER=\$(dumpsys SurfaceFlinger --list | grep -F \"\$P\" | head -n 1); if [ -z \"\$LAYER\" ]; then echo NA; else dumpsys SurfaceFlinger --latency \"\$LAYER\" | awk 'NR>1 && \\$1>0 { if (first==0) first=\\$1; last=\\$1; n++ } END { if(n>1 && last>first) printf \"%.0f\", (n-1)*1000000000/(last-first); else print \"NA\" }'; fi"
+                if(Shizuku.pingBinder()&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED) ShizukuShell.run(this,command)
+                else Runtime.getRuntime().exec(arrayOf("su","-c",command)).let{p->val out=p.inputStream.bufferedReader().use{it.readText()};p.waitFor();out}
+            }.getOrDefault("NA")
+            val fps=result.lineSequence().map{it.trim()}.firstOrNull{it.matches(Regex("[0-9]{1,3}"))}?: "—"
+            fpsText="FPS $fps"
+            fpsQuerying=false
+        }.start()
+    }
     private fun cpuLoad():Int?=runCatching{
         val values=File("/proc/stat").readLines().first().trim().split(Regex("\\s+")).drop(1).map{it.toLong()}
         if(values.size<4)return@runCatching null
@@ -343,12 +364,13 @@ class PerformanceOverlayService:Service(){
     private val ticker=object:Runnable{override fun run(){
         val mem=ActivityManager.MemoryInfo();(getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)
         val cpu=cpuLoad()?.let{"$it%"} ?: "…"
+        requestFps()
         val power=getSystemService(POWER_SERVICE) as PowerManager
         val thermal=when(power.currentThermalStatus){PowerManager.THERMAL_STATUS_NONE->"OK";PowerManager.THERMAL_STATUS_LIGHT->"LIGHT";PowerManager.THERMAL_STATUS_MODERATE->"MOD";PowerManager.THERMAL_STATUS_SEVERE->"SEV";PowerManager.THERMAL_STATUS_CRITICAL->"CRIT";else->"HOT"}
         val battery=registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val temp=battery?.getIntExtra("temperature",-1)?:-1
         val tempText=if(temp>=0)(temp/10)+"C" else "--"
-        label?.text="SYNZ · CPU $cpu · RAM ${mem.availMem/1048576}MB · $thermal · $tempText"
+        label?.text="SYNZ · $fpsText · CPU $cpu · RAM ${mem.availMem/1048576}MB · $thermal · $tempText"
         handler.postDelayed(this,1800)
     }}
     override fun onBind(i:Intent?)=null
