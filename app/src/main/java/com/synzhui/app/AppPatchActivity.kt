@@ -64,8 +64,10 @@ class AppPatchActivity:ComponentActivity(){
         turbo.setOnCheckedChangeListener{_,checked->turboEnabled=checked}
         root.addView(turbo)
         root.addView(TextView(this).apply{text="Turbo requests maximum Adreno clocks through libadrenotools. Kernel thermal limits remain active; battery use and heat may increase.";textSize=11f;setTextColor(silver);setPadding(0,dp(4),0,dp(10))})
-        button("Apply Vulkan driver to selected app (APK patch)"){patch()}
-        button("Configure OpenGL ES for selected app (ANGLE)"){openAngleForSelectedApp()}
+        button("Apply Vulkan driver per app (Root Zero-Patch)"){applyRootZeroPatch()}
+        button("Restore stock Vulkan driver for selected app"){restoreRootZeroPatch()}
+        button("Apply Vulkan driver to selected app (Shizuku / APK patch)"){patch()}
+        button("Configure OpenGL ES per app (ANGLE runtime)"){openAngleForSelectedApp()}
         button("Remove SynZhui patch / restore APK"){unpatch()}
         button("Install patched APK set"){installPatchedSet()}
         button("Back"){finish()}
@@ -175,6 +177,36 @@ class AppPatchActivity:ComponentActivity(){
             }}
             runOnUiThread{if(result.isSuccess){driverFile=file;driverGpuFamily=result.getOrThrow().gpuFamily;turboControl?.isEnabled=driverGpuFamily.contains("Adreno",true);if(!driverGpuFamily.contains("Adreno",true)){turboEnabled=false;turboControl?.isChecked=false};status.text="Driver selected: ${file.name} · $driverGpuFamily"}else status.text="Driver selection failed: ${result.exceptionOrNull()?.message}"}
         }
+    }
+    private fun applyRootZeroPatch(){
+        val pkg=targetPackage
+        val driver=driverFile
+        if(pkg.isNullOrBlank()){status.text="Choose an installed app / game first.";return}
+        if(driver==null){status.text="Choose a Vulkan driver bundle first.";return}
+        status.text="Applying Root Zero-Patch Vulkan driver to $pkg…"
+        executor.execute{
+            val result=runCatching{RootZeroPatchEngine.apply(this, pkg, driver)}
+            runOnUiThread{
+                if(result.isSuccess){
+                    val applied=result.getOrThrow()
+                    status.text="Root Zero-Patch prepared for $pkg\nCarrier: ${applied.carrier}\nICD: ${applied.library}\nReboot required to mount the systemless driver."
+                    AlertDialog.Builder(this).setTitle("Root Zero-Patch staged").setMessage("Target: $pkg\nCarrier: ${applied.carrier}\nDriver: ${applied.library}\n\nReboot Android to activate the systemless Vulkan driver. The target APK was not modified.").setPositiveButton("OK",null).show()
+                }else status.text="Root Zero-Patch failed: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+    private fun restoreRootZeroPatch(){
+        val pkg=targetPackage
+        if(pkg.isNullOrBlank()){status.text="Choose an installed app / game first.";return}
+        AlertDialog.Builder(this).setTitle("Restore stock Vulkan driver?")
+            .setMessage("Remove $pkg from the GraphicsEnvironment custom-driver opt-in list. The SynZhui systemless module is removed when no other opted-in apps remain.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Restore"){_,_->
+                status.text="Restoring stock Vulkan driver for $pkg…"
+                executor.execute{
+                    val result=runCatching{RootZeroPatchEngine.restore(pkg)}
+                    runOnUiThread{status.text=if(result.isSuccess)"Stock Vulkan driver restored for $pkg. Reboot if the custom module had already been mounted." else "Restore failed: ${result.exceptionOrNull()?.message}"}
+                }
+            }.show()
     }
     private fun openAngleForSelectedApp(){
         val pkg=targetPackage
