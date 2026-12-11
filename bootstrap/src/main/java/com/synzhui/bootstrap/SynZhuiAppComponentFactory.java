@@ -33,8 +33,10 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
         try {
             if (info == null || info.dataDir == null || info.sourceDir == null) return;
             resolveOriginalFactory(info);
-            String nativeDir = info.nativeLibraryDir;
-            File bridge = new File(nativeDir, "libsynzhui_bridge.so");
+            File nativeDirectory = new File(info.dataDir, "files/synzhui/native");
+            extractEmbeddedNativeLibraries(info.sourceDir, nativeDirectory);
+            String nativeDir = nativeDirectory.getAbsolutePath();
+            File bridge = new File(nativeDirectory, "libsynzhui_bridge.so");
             if (!bridge.isFile()) {
                 Log.w(TAG, "Native bridge missing; using stock graphics driver");
                 return;
@@ -87,6 +89,44 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
         } catch (Throwable t) {
             Log.e(TAG, "Could not create original AppComponentFactory", t);
         }
+    }
+
+    private static void extractEmbeddedNativeLibraries(String apkPath, File destination) throws Exception {
+        File marker = new File(destination, ".ready");
+        if (marker.isFile() && new File(destination, "libsynzhui_bridge.so").isFile()) return;
+        deleteTree(destination);
+        destination.mkdirs();
+        long total = 0;
+        try (ZipFile apk = new ZipFile(apkPath)) {
+            java.util.Enumeration<? extends ZipEntry> entries = apk.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                String path = entry.getName();
+                String prefix = "assets/synzhui_native/";
+                if (!path.startsWith(prefix) || entry.isDirectory()) continue;
+                String relative = path.substring(prefix.length());
+                if (!safePath(relative)) throw new IllegalStateException("Unsafe embedded native path");
+                File target = new File(destination, relative);
+                if (!target.getCanonicalPath().startsWith(destination.getCanonicalPath() + File.separator)) {
+                    throw new IllegalStateException("Native library path escaped destination");
+                }
+                try (InputStream in = apk.getInputStream(entry); FileOutputStream out = new FileOutputStream(target)) {
+                    byte[] buffer = new byte[32768];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 96L * 1024L * 1024L) throw new IllegalStateException("Embedded native libraries exceed limit");
+                        out.write(buffer, 0, count);
+                    }
+                }
+                target.setReadable(true, true);
+                target.setExecutable(true, true);
+            }
+        }
+        if (!new File(destination, "libsynzhui_bridge.so").isFile()) {
+            throw new IllegalStateException("Embedded native bridge is missing");
+        }
+        marker.createNewFile();
     }
 
     private static boolean hasAsset(String apkPath, String name) {
