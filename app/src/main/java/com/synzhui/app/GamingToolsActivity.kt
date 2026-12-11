@@ -58,6 +58,8 @@ class GamingToolsActivity : ComponentActivity() {
         addTile("Installed apps / games","Scan launchable apps, launch them and open app details."){showApps()}
         addTile("Per-app performance profile","Android Game Mode and ART speed-profile optimization."){showPerformanceTools()}
         addTile("CPU / RAM telemetry","Read CPU load and memory pressure."){showTelemetry()}
+        addTile("Audio controls","Adjust Android media stream volume."){showAudioTools()}
+        addTile("CPU / kernel profile","Inspect CPU frequencies and available governors."){showKernelInfo()}
         addTile("Performance overlay","Floating RAM status panel."){toggleOverlay(PerformanceOverlayService::class.java)}
         addTile("Crosshair overlay","Floating crosshair for compatible games."){toggleOverlay(CrosshairOverlayService::class.java)}
         addSection("Display / network / configuration")
@@ -118,6 +120,10 @@ class GamingToolsActivity : ComponentActivity() {
         addButton("Restore automatic refresh rate"){runPrivileged("settings delete system peak_refresh_rate; settings delete system min_refresh_rate")}
         addButton("Animation scales OFF"){runPrivileged("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")}
         addButton("Animation scales 1x"){runPrivileged("settings put global window_animation_scale 1; settings put global transition_animation_scale 1; settings put global animator_duration_scale 1")}
+        addButton("Set custom resolution (WIDTHxHEIGHT)"){promptWmSize()}
+        addButton("Reset resolution override"){runPrivileged("wm size reset")}
+        addButton("Set custom DPI"){promptWmDensity()}
+        addButton("Reset DPI override"){runPrivileged("wm density reset")}
         addButton("Open display settings"){startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))}
         addButton("Open Developer Options"){startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))}
     }
@@ -126,6 +132,66 @@ class GamingToolsActivity : ComponentActivity() {
         if(modes.isNotEmpty()&&modes.none{kotlin.math.abs(it-hz)<2f}){toast("${hz.toInt()} Hz unsupported");return}
         runPrivileged("settings put system peak_refresh_rate $hz; settings put system min_refresh_rate $hz")
     }
+
+    private fun promptWmSize(){
+        val e=EditText(this).apply{hint="e.g. 1920x1080"}
+        AlertDialog.Builder(this).setTitle("Custom display resolution").setMessage("Enter WIDTHxHEIGHT. Use only a mode supported by your device.").setView(e)
+            .setNegativeButton("Cancel",null).setPositiveButton("Apply"){_,_->val v=e.text.toString().trim();if(Regex("^[1-9][0-9]{2,4}x[1-9][0-9]{2,4}$").matches(v))runPrivileged("wm size $v")else toast("Invalid resolution format")}.show()
+    }
+    private fun promptWmDensity(){
+        val e=EditText(this).apply{hint="e.g. 420";inputType=android.text.InputType.TYPE_CLASS_NUMBER}
+        AlertDialog.Builder(this).setTitle("Custom display density").setMessage("Enter a DPI value. Reset is available if the screen becomes difficult to use.").setView(e)
+            .setNegativeButton("Cancel",null).setPositiveButton("Apply"){_,_->val v=e.text.toString().toIntOrNull();if(v!=null&&v in 100..1000)runPrivileged("wm density $v")else toast("DPI must be between 100 and 1000")}.show()
+    }
+    private fun showAudioTools(){
+        base("AUDIO CONTROLS")
+        val audio=getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+        val max=audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        val current=audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        addNote("Media volume: $current / $max. This controls Android media stream, not hardware amplifier gain.")
+        val seek=SeekBar(this).apply{this.max=max;progress=current}
+        content().addView(seek,LinearLayout.LayoutParams(-1,-2))
+        seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean){if(fromUser)audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,value,0)}
+            override fun onStartTrackingTouch(bar:SeekBar?){}
+            override fun onStopTrackingTouch(bar:SeekBar?){audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,bar?.progress?:current,android.media.AudioManager.FLAG_SHOW_UI)}
+        })
+        addButton("Open sound settings"){startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))}
+    }
+    private fun showKernelInfo(){
+        base("CPU / KERNEL")
+        val cpus=(0..15).mapNotNull{idx->
+            val dir=File("/sys/devices/system/cpu/cpu$idx/cpufreq")
+            if(!dir.exists())null else{
+                val gov=runCatching{File(dir,"scaling_governor").readText().trim()}.getOrDefault("unknown")
+                val cur=runCatching{File(dir,"scaling_cur_freq").readText().trim().toLong()/1000}.getOrDefault(0)
+                val avail=runCatching{File(dir,"scaling_available_governors").readText().trim()}.getOrDefault("")
+                "CPU$idx: $cur MHz · $gov · $avail"
+            }
+        }
+        addNote(if(cpus.isEmpty())"CPU cpufreq sysfs is not readable." else cpus.joinToString("\n"))
+        addButton("Set available governor (Root / Shizuku)"){
+            val e=EditText(this).apply{hint="schedutil / performance"}
+            AlertDialog.Builder(this).setTitle("Governor name").setView(e).setNegativeButton("Cancel",null)
+                .setPositiveButton("Apply"){_,_->val gov=e.text.toString().trim();if(gov.matches(Regex("^[A-Za-z0-9_-]{2,32}$")))runPrivileged("for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_available_governors; do grep -qw '$gov' \"$f\" || continue; echo '$gov' > \"$(dirname \"$f\")/scaling_governor\"; done")else toast("Invalid governor")}.show()
+        }
+        addNote("Governor support varies by kernel. Thermal safeguards remain controlled by the device kernel.")
+    }
+    private fun showCleaner(){
+        base("CACHE CLEANER")
+        addNote("Package Manager can trim cached app files. This is not a RAM flush and does not clear app data.")
+        addButton("Trim app caches to free 512 MB (Root / Shizuku)"){
+            AlertDialog.Builder(this).setTitle("Trim app caches?").setMessage("Android may delete cached files belonging to apps. App data is not erased, but apps may rebuild caches.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Trim"){_,_->runPrivileged("pm trim-caches 536870912")}.show()
+        }
+        addButton("Open Android storage manager"){startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))}
+        addButton("Clear SynZhui temporary cache"){
+            val bytes=cacheDir.walkTopDown().filter{it.isFile}.sumOf{it.length()}
+            cacheDir.listFiles()?.forEach{it.deleteRecursively()}
+            toast("Cleared " + (bytes/1024) + " KB")
+        }
+    }
+
     private fun openPrivateDns(){runCatching{startActivity(Intent(if(Build.VERSION.SDK_INT>=28)Settings.ACTION_PRIVATE_DNS_SETTINGS else Settings.ACTION_WIRELESS_SETTINGS))}.onFailure{toast("Unavailable")}}
     private fun setAngleFor(pkg:String,enable:Boolean){
         val script=if(enable)"settings put global angle_gl_driver_selection_pkgs ${q(pkg)}; settings put global angle_gl_driver_selection_values angle"
