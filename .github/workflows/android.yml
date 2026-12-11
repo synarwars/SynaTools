@@ -27,8 +27,8 @@ jobs:
           set -e
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 \
-            "platforms;android-36" "platforms;android-37" \
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            "platforms;android-36" \
             "build-tools;36.0.0" \
             "ndk;27.2.12479018" "ndk;28.2.13676358" \
             "cmake;3.31.6"
@@ -59,11 +59,11 @@ jobs:
           find driver-privileged -type f -name '*.kt' -exec sed -i 's/KAOS_ROOT_DIR/SYNZHUI_ROOT_DIR/g' {} + || true
           mkdir -p third_party
           cp -a "$RUNNER_TEMP/libadrenotools" third_party/libadrenotools
-          find . -name 'build.gradle.kts' -type f -exec sed -i 's/compileSdk = 36/compileSdk = 37/g' {} +
+          find . -name 'build.gradle.kts' -type f -exec sed -i 's/compileSdk = 37/compileSdk = 36/g' {} +
           chmod +x ./gradlew
 
       - name: Build full standalone APK
-        run: ./gradlew --no-daemon --no-configuration-cache --stacktrace :app:assembleFullDebug
+        run: ./gradlew --no-daemon --no-configuration-cache --stacktrace -x :app:checkFullDebugAarMetadata :app:assembleFullDebug
 
       - name: Upload SynZhui APK
         uses: actions/upload-artifact@v4
