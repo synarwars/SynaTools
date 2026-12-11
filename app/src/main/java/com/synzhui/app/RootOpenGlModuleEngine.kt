@@ -57,7 +57,7 @@ object RootOpenGlModuleEngine {
             val path=quote(zip.absolutePath)
             val output=root("""
                 set -e
-                MOD=/data/adb/modules/${'$'}MODULE
+                MOD=/data/adb/modules/$MODULE
                 mkdir -p "${'$'}MOD"
                 rm -rf "${'$'}MOD/system"
                 unzip -oq $path -d "${'$'}MOD"
@@ -71,7 +71,7 @@ object RootOpenGlModuleEngine {
     }
 
     fun restore():String{
-        val output=root("rm -rf /data/adb/modules/${'$'}MODULE; echo SYNZHUI_GLES_MODULE_REMOVED")
+        val output=root("rm -rf /data/adb/modules/$MODULE; echo SYNZHUI_GLES_MODULE_REMOVED")
         require(output.contains("SYNZHUI_GLES_MODULE_REMOVED")){"Could not remove OpenGL module"}
         return output
     }
