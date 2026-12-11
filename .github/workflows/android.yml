@@ -128,63 +128,84 @@ jobs:
                       if len(lines) >= n:
                           print(f"SOURCE {name}:{n}: {lines[n-1]}")
           PY
-          # Explicitly use the bundled Bouncy Castle PKCS12 implementation.
+          # Patch the final assembled sources, not the upstream template.
+          # PKCS12 uses the bundled provider; Driver Patch initializes only when opened.
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          matches = []
-          for p in Path('.').rglob('*.kt'):
-              source = p.read_text(errors='ignore')
-              if 'KeyStore.getInstance("PKCS12")' in source:
-                  matches.append(p)
-          if len(matches) != 1:
-              raise SystemExit(f'Expected one PKCS12 signer source, found {len(matches)}: {matches}')
+          signer = Path("app/src/main/java/dev/synzhui/driverpatch/patcher/ApkSignerUtil.kt")
+          if not signer.exists():
+              found = list(Path("app/src").rglob("ApkSignerUtil.kt"))
+              if len(found) != 1:
+                  raise SystemExit(f"Expected one final ApkSignerUtil.kt, found: {found}")
+              signer = found[0]
+          source = signer.read_text()
+          if 'import java.security.KeyStore' not in source:
+              raise SystemExit(f"KeyStore import missing: {signer}")
+          if 'import org.bouncycastle.jce.provider.BouncyCastleProvider' not in source:
+              source = source.replace('import java.security.KeyStore', 'import java.security.KeyStore\\nimport org.bouncycastle.jce.provider.BouncyCastleProvider', 1)
+          source = source.replace('import java.security.Security\\n', '')
+          source = re.sub(r'(?m)^([ \\t]*)val ks = KeyStore\\.getInstance\\("PKCS12"\\)\\s*$',
+                          r'\\1val bcProvider = BouncyCastleProvider()\\n\\1val ks = KeyStore.getInstance("PKCS12", bcProvider)', source)
+          if 'KeyStore.getInstance("PKCS12")' in source or 'KeyStore.getInstance("PKCS12", bcProvider)' not in source:
+              raise SystemExit(f"Final signer is not explicitly bound to BC provider: {signer}")
+          signer.write_text(source)
 
-          modules = set()
-          for p in matches:
-              s = p.read_text()
-              if 'import java.security.KeyStore' not in s:
-                  raise SystemExit(f'KeyStore import missing in {p}')
-              if 'import java.security.Security' not in s:
-                  s = s.replace('import java.security.KeyStore', 'import java.security.KeyStore\nimport java.security.Security', 1)
-              if 'import org.bouncycastle.jce.provider.BouncyCastleProvider' not in s:
-                  s = s.replace('import java.security.Security', 'import java.security.Security\nimport org.bouncycastle.jce.provider.BouncyCastleProvider', 1)
-              pattern = r'(?m)^(\s*)val ks = KeyStore\.getInstance\("PKCS12"\)\s*$'
-              def replace_keystore(m):
-                  indent = m.group(1)
-                  return (f'{indent}val bcProvider = BouncyCastleProvider()\n'
-                          f'{indent}Security.removeProvider(bcProvider.name)\n'
-                          f'{indent}Security.insertProviderAt(bcProvider, 1)\n'
-                          f'{indent}val ks = KeyStore.getInstance("PKCS12", bcProvider)')
-              s, count = re.subn(pattern, replace_keystore, s)
-              if count != 1 or 'KeyStore.getInstance("PKCS12")' in s:
-                  raise SystemExit(f'PKCS12 provider patch failed in {p}: replacements={count}')
-              if 'KeyStore.getInstance("PKCS12", bcProvider)' not in s:
-                  raise SystemExit(f'Explicit Bouncy Castle provider missing in {p}')
-              p.write_text(s)
-              module = p.parent
-              while module != module.parent and not (module / 'build.gradle.kts').exists():
-                  module = module.parent
-              if not (module / 'build.gradle.kts').exists():
-                  raise SystemExit(f'Gradle module not found for {p}')
-              modules.add(module / 'build.gradle.kts')
-
+          gradle_file = Path("driver-patcher/build.gradle.kts")
+          if not gradle_file.exists():
+              raise SystemExit("Final driver-patcher/build.gradle.kts not found")
           dep = 'implementation("org.bouncycastle:bcprov-jdk18on:1.80")'
-          for gradle in modules:
-              s = gradle.read_text()
-              if dep not in s:
-                  if 'dependencies {' not in s:
-                      raise SystemExit(f'No dependencies block in {gradle}')
-                  s = s.replace('dependencies {', 'dependencies {\n    ' + dep, 1)
-                  gradle.write_text(s)
-              if dep not in gradle.read_text():
-                  raise SystemExit(f'Bouncy Castle dependency missing in {gradle}')
+          gradle = gradle_file.read_text()
+          if dep not in gradle:
+              if "dependencies {" not in gradle:
+                  raise SystemExit("driver-patcher module has no dependencies block")
+              gradle_file.write_text(gradle.replace("dependencies {", "dependencies {\\n    " + dep, 1))
+          if dep not in gradle_file.read_text():
+              raise SystemExit("Bundled Bouncy Castle dependency is missing")
 
-          print('Verified PKCS12 signer source:')
-          for p in matches:
-              print(p.read_text())
-          print('Verified dependency in:', *map(str, modules), sep='\n')
+          app_files = list(Path("app/src").rglob("SynZhuiApp.kt"))
+          if len(app_files) != 1:
+              raise SystemExit(f"Expected one SynZhuiApp.kt, found: {app_files}")
+          app_file = app_files[0]
+          app_source, removed = re.subn(r'(?m)^([ \\t]*)DriverPatchRuntime\\.initialize\\(this\\)\\s*;?\\s*\\n', '', app_file.read_text())
+          if removed != 1:
+              raise SystemExit(f"Expected one eager DriverPatchRuntime.initialize(this) in {app_file}; removed={removed}")
+          app_file.write_text(app_source)
+
+          activity_files = list(Path("app/src").rglob("DriverPatchActivity.kt"))
+          if len(activity_files) != 1:
+              raise SystemExit(f"Expected one DriverPatchActivity.kt, found: {activity_files}")
+          activity_file = activity_files[0]
+          activity = activity_file.read_text()
+          guard = """        try {
+                  DriverPatchRuntime.initialize(applicationContext)
+              } catch (error: Throwable) {
+                  android.util.Log.e("SynZhui", "Driver Patch initialization failed", error)
+                  android.widget.Toast.makeText(
+                      this,
+                      "Driver Patch could not initialize. Home and XTRAS remain available.",
+                      android.widget.Toast.LENGTH_LONG
+                  ).show()
+                  finish()
+                  return
+              }
+
+          """
+          marker = "        super.onCreate(savedInstanceState)\\n"
+          if "DriverPatchRuntime.initialize(applicationContext)" not in activity:
+              if activity.count(marker) != 1:
+                  raise SystemExit(f"Could not identify DriverPatchActivity.onCreate in {activity_file}")
+              activity_file.write_text(activity.replace(marker, marker + guard, 1))
+          if "DriverPatchRuntime.initialize(applicationContext)" not in activity_file.read_text():
+              raise SystemExit("Guarded Driver Patch initialization was not applied")
+
+          print("Verified final PKCS12 source:", signer)
+          print("Verified BC dependency:", gradle_file)
+          print("Verified deferred initialization:", app_file, activity_file)
+          for line in signer.read_text().splitlines():
+              if "BouncyCastleProvider" in line or "KeyStore.getInstance" in line:
+                  print(line)
           PY
           chmod +x ./gradlew
 
@@ -218,7 +239,19 @@ jobs:
             exit 1
           fi
           echo "Testing APK: $APK"
-          adb install -r "$APK"
+          for attempt in 1 2 3; do
+            adb wait-for-device
+            if adb install --no-streaming -r "$APK"; then break; fi
+            if [[ "$attempt" == 3 ]]; then
+              echo "APK install failed after 3 attempts"
+              adb devices -l || true
+              adb logcat -d -t 500 || true
+              exit 1
+            fi
+            adb kill-server || true
+            adb start-server
+            sleep 8
+          done
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           if [[ ! -x "$AAPT" ]]; then
             echo "Missing aapt at $AAPT"
@@ -234,8 +267,16 @@ jobs:
           adb logcat -c
           adb shell am force-stop "$PACKAGE" || true
           adb shell am start -W -n "$PACKAGE/$ACTIVITY"
+          sleep 12
+          HOME_PID="$(adb shell pidof "$PACKAGE" | tr -d '\r')"
+          if [[ -z "$HOME_PID" ]]; then
+            echo 'SynZhui exited on its home screen'
+            adb logcat -d -t 3000
+            exit 1
+          fi
+          adb shell am start -W -n "$PACKAGE/dev.synzhui.driverpatch.ui.DriverPatchActivity"
           sleep 20
-          adb logcat -d -t 5000 > "$RUNNER_TEMP/synzhui-logcat.txt"
+          adb logcat -d -t 7000 > "$RUNNER_TEMP/synzhui-logcat.txt"
           if grep -E 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\$NotFoundException' "$RUNNER_TEMP/synzhui-logcat.txt"; then
             echo 'SynZhui emitted a fatal startup error.'
             exit 1
@@ -269,7 +310,7 @@ jobs:
           find app -name 'ExtrasActivity.kt' -type f -print -exec awk 'NR==147 || NR==198 { print FNR ": " $0 }' {} \;
 
       - name: Upload SynZhui APK
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: SynZhui-debug
