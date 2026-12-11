@@ -82,6 +82,28 @@ jobs:
               )
               p.write_text(s)
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          fixes = [
+              ("app/src/main/java/com/synzhui/app/system/ExtrasActivity.kt", "ExtrasActivity"),
+              ("app/src/main/java/dev/synzhui/driverpatch/ui/DriverPatchActivity.kt", "DriverPatchActivity"),
+          ]
+          for filename, label in fixes:
+              p = Path(filename)
+              if not p.exists():
+                  continue
+              s = p.read_text()
+              marker = "setContent {"
+              if "val activityContext = this" not in s and marker in s:
+                  s = s.replace(marker, "val activityContext = this\\n        setContent {", 1)
+              s = s.replace(f"this@{label}", "activityContext")
+              p.write_text(s)
+          p = Path("app/src/main/java/com/synzhui/app/system/MainActivity.kt")
+          if p.exists():
+              s = p.read_text().replace("Intent(this,DriverPatchActivity::class.java)", "Intent(this@MainActivity,DriverPatchActivity::class.java)")
+              s = s.replace("Intent(this,ExtrasActivity::class.java)", "Intent(this@MainActivity,ExtrasActivity::class.java)")
+              p.write_text(s)
+          PY
           echo '--- ExtrasActivity lines 138-154 ---'
           python3 - <<'PY'
           from pathlib import Path
