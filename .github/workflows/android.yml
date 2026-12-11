@@ -179,6 +179,47 @@ jobs:
       - name: Build full standalone APK
         run: ./gradlew --no-daemon --no-configuration-cache --stacktrace -x :app:checkFullDebugAarMetadata :app:assembleFullDebug
 
+      - name: Prepare emulator launch test script
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/synzhui-launch-test.sh" <<'TEST_SCRIPT'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          echo "Workspace: $PWD"
+          APK="$(find "$GITHUB_WORKSPACE/app/build/outputs/apk/full/debug" -maxdepth 1 -name '*.apk' -print -quit)"
+          if [[ -z "$APK" ]]; then
+            echo 'APK was not found. Build output inventory:'
+            find "$GITHUB_WORKSPACE/app/build/outputs" -maxdepth 6 -type f -print || true
+            exit 1
+          fi
+          echo "Testing APK: $APK"
+          adb install -r "$APK"
+          BADGING="$(aapt dump badging "$APK")"
+          PACKAGE="$(printf '%s\\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          ACTIVITY="$(printf '%s\\n' "$BADGING" | sed -n "s/^launchable-activity: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          test -n "$PACKAGE"
+          test -n "$ACTIVITY"
+          echo "Launching $PACKAGE/$ACTIVITY"
+          adb logcat -c
+          adb shell am force-stop "$PACKAGE" || true
+          adb shell am start -W -n "$PACKAGE/$ACTIVITY"
+          sleep 20
+          adb logcat -d -t 5000 > "$RUNNER_TEMP/synzhui-logcat.txt"
+          if grep -E 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\\$NotFoundException|Process: ' "$RUNNER_TEMP/synzhui-logcat.txt"; then
+            echo 'SynZhui emitted a fatal startup error.'
+            exit 1
+          fi
+          PID="$(adb shell pidof "$PACKAGE" | tr -d '\\r')"
+          if [[ -z "$PID" ]]; then
+            echo 'SynZhui process exited after launch. Recent logcat:'
+            tail -n 250 "$RUNNER_TEMP/synzhui-logcat.txt"
+            exit 1
+          fi
+          echo "SynZhui remained running with PID $PID"
+          TEST_SCRIPT
+          chmod +x "$RUNNER_TEMP/synzhui-launch-test.sh"
+
       - name: Launch-test SynZhui on Android x86_64 emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -189,40 +230,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: |
-            set -euo pipefail
-            cd "$GITHUB_WORKSPACE"
-            echo "Workspace: $PWD"
-            APK="$(find "$GITHUB_WORKSPACE/app/build/outputs/apk/full/debug" -maxdepth 1 -name '*.apk' -print -quit)"
-            if [ -z "$APK" ]; then
-              echo 'APK was not found. Build output inventory:'
-              find "$GITHUB_WORKSPACE/app/build/outputs" -maxdepth 6 -type f -print || true
-              exit 1
-            fi
-            echo "Testing APK: $APK"
-            adb install -r "$APK"
-            BADGING="$(aapt dump badging "$APK")"
-            PACKAGE="$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
-            ACTIVITY="$(printf '%s\n' "$BADGING" | sed -n "s/^launchable-activity: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
-            test -n "$PACKAGE"
-            test -n "$ACTIVITY"
-            echo "Launching $PACKAGE/$ACTIVITY"
-            adb logcat -c
-            adb shell am force-stop "$PACKAGE" || true
-            adb shell am start -W -n "$PACKAGE/$ACTIVITY"
-            sleep 20
-            adb logcat -d -t 5000 > "$RUNNER_TEMP/synzhui-logcat.txt"
-            if grep -E 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\\$NotFoundException|Process: ' "$RUNNER_TEMP/synzhui-logcat.txt"; then
-              echo 'SynZhui emitted a fatal startup error.'
-              exit 1
-            fi
-            PID="$(adb shell pidof "$PACKAGE" | tr -d '\\r')"
-            if [ -z "$PID" ]; then
-              echo 'SynZhui process exited after launch. Recent logcat:'
-              tail -n 250 "$RUNNER_TEMP/synzhui-logcat.txt"
-              exit 1
-            fi
-            echo "SynZhui remained running with PID $PID"
+          script: bash "$RUNNER_TEMP/synzhui-launch-test.sh"
 
       - name: Diagnose ExtrasActivity compile source
         if: always()
