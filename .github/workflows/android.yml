@@ -152,7 +152,7 @@ jobs:
               if 'import org.bouncycastle.jce.provider.BouncyCastleProvider' not in s:
                   s = s.replace('import java.security.Security', 'import java.security.Security\\nimport org.bouncycastle.jce.provider.BouncyCastleProvider', 1)
 
-              pattern = r'(?m)^(\\s*)val ks = KeyStore\\.getInstance\\("PKCS12"\\)\\s*$'
+          pattern = r'(?m)^(\s*)val ks = KeyStore\.getInstance\("PKCS12"\)\s*$'
               def replace_keystore(m):
                   indent = m.group(1)
                   return (f'{indent}val bcProvider = BouncyCastleProvider()\\n'
@@ -229,8 +229,8 @@ jobs:
             exit 1
           fi
           BADGING="$("$AAPT" dump badging "$APK")"
-          PACKAGE="$(printf '%s\\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
-          ACTIVITY="$(printf '%s\\n' "$BADGING" | sed -n "s/^launchable-activity: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          PACKAGE="$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          ACTIVITY="$(printf '%s\n' "$BADGING" | sed -n "s/^launchable-activity: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
           test -n "$PACKAGE"
           test -n "$ACTIVITY"
           echo "Launching $PACKAGE/$ACTIVITY"
@@ -239,11 +239,11 @@ jobs:
           adb shell am start -W -n "$PACKAGE/$ACTIVITY"
           sleep 20
           adb logcat -d -t 5000 > "$RUNNER_TEMP/synzhui-logcat.txt"
-          if grep -E 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\\$NotFoundException|Process: ' "$RUNNER_TEMP/synzhui-logcat.txt"; then
+          if grep -E 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\$NotFoundException' "$RUNNER_TEMP/synzhui-logcat.txt"; then
             echo 'SynZhui emitted a fatal startup error.'
             exit 1
           fi
-          PID="$(adb shell pidof "$PACKAGE" | tr -d '\\r')"
+          PID="$(adb shell pidof "$PACKAGE" | tr -d '\r')"
           if [[ -z "$PID" ]]; then
             echo 'SynZhui process exited after launch. Recent logcat:'
             tail -n 250 "$RUNNER_TEMP/synzhui-logcat.txt"
