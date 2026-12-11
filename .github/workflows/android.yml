@@ -272,22 +272,24 @@ jobs:
           adb shell am force-stop "$PACKAGE" || true
           adb shell am start -n "$PACKAGE/$ACTIVITY"
           sleep 25
-          HOME_PID="$(adb shell pidof "$PACKAGE" | tr -d '\r')"
-          if [[ -z "$HOME_PID" ]]; then
-            echo 'SynZhui exited on its home screen'
-            adb logcat -d -t 3000
-            exit 1
-          fi
+          HOME_PID="$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
           sleep 8
-          adb logcat -d -t 7000 > "$RUNNER_TEMP/synzhui-logcat.txt"
+          adb logcat -d -t 10000 > "$RUNNER_TEMP/synzhui-logcat.txt" || true
           if grep -E 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\$NotFoundException' "$RUNNER_TEMP/synzhui-logcat.txt"; then
             echo 'SynZhui emitted a fatal startup error.'
             exit 1
           fi
-          PID="$(adb shell pidof "$PACKAGE" | tr -d '\r')"
+          if [[ -z "$HOME_PID" ]]; then
+            echo 'SynZhui exited on its home screen. Recent logcat:'
+            tail -n 300 "$RUNNER_TEMP/synzhui-logcat.txt"
+            exit 1
+          fi
+          sleep 8
+          adb logcat -d -t 12000 > "$RUNNER_TEMP/synzhui-logcat.txt" || true
+          PID="$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
           if [[ -z "$PID" ]]; then
             echo 'SynZhui process exited after launch. Recent logcat:'
-            tail -n 250 "$RUNNER_TEMP/synzhui-logcat.txt"
+            tail -n 300 "$RUNNER_TEMP/synzhui-logcat.txt"
             exit 1
           fi
           echo "SynZhui remained running with PID $PID"
