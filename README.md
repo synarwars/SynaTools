@@ -22,6 +22,8 @@ The driver workspace is designed around complete driver packages rather than a s
 - **Metadata review** — display meta.json / manifest.json previews where included.
 - **Safety checks** — bounded archive entry count and size, unsafe-path and duplicate detection, ELF ABI hints, SHA-256 integrity fingerprint, recovery-installer detection, and read-only script-risk inspection. Installer scripts are never executed.
 - **ZIP / ADPKG selection** — select supported archive containers through Android's document picker.
+- **Community catalog** — browse recent releases from five Adreno/Turnip sources and a Mali/PanVK source, then download archives to private app storage.
+- **Local driver library** — import complete ZIP / ADPKG packages and calculate SHA-256 before review.
 
 > Current implementation status: archive selection and inspection are implemented as the first functional layer. This is not yet a device driver injector. Installing or replacing graphics drivers requires a validated device-specific backend, correct partition and vendor layout handling, root/Shizuku integration, and a rollback path. The app does not claim that merely selecting an archive applies a driver.
 
@@ -35,6 +37,10 @@ The XTRAS workspace is the home for device utilities. The current baseline inclu
 - Root / Shizuku permission diagnostics; this only checks access and never changes system files.
 - Clear SynZhui temporary cache only.
 - A shortcut to Android storage settings.
+- Installed-app/game library with launch, app details, force-stop, ART speed-profile compile, memory-trim hints, and per-app ANGLE selection (Root/Shizuku where required).
+- CPU/RAM and CPU governor diagnostics, audio stream volume controls, refresh-rate/animation/resolution/DPI controls, and custom Private DNS settings.
+- Floating RAM overlay, crosshair overlay, generic game configuration editor, Magisk property-profile ZIP builder, cache trimming, and graphics log capture.
+- Shizuku UserService-backed command execution with Root fallback.
 
 Additional system-level operations will only be marked complete after implementation and device testing. Android does not allow an ordinary application to arbitrarily clear another application's cache or flush system RAM.
 
@@ -73,7 +79,8 @@ A debug APK is for testing. It is not a release-signed production APK.
 - [ ] Complete driver package validation per GPU family and ABI
 - [ ] Privileged driver deployment backend with explicit permission handling
 - [ ] Device-specific driver deployment and rollback
-- [ ] Full XTRAS feature implementation
+- [ ] Complete per-app Vulkan deployment / APK bootstrap patcher and tested rollback
+- [ ] FPS frame-time telemetry and remaining advanced game-specific configuration integrations
 - [ ] Release build, installation testing, and verified device matrix
 
 ## Credits
