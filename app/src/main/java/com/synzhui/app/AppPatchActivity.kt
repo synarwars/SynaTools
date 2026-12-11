@@ -35,7 +35,14 @@ class AppPatchActivity:ComponentActivity(){
     private val bundlePicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->if(uri!=null)saveBundle(uri)}
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState);render()
-        intent.getStringExtra("driver_path")?.let{path->File(path).takeIf{it.isFile}?.let{driverFile=it;status.text="Driver selected: "+it.name+"\nSelect the target base APK."}}
+        intent.getStringExtra("driver_path")?.let{path->File(path).takeIf{it.isFile}?.let{file->
+            driverFile=file
+            status.text="Driver selected: "+file.name+"\nAnalyzing GPU profile…"
+            executor.execute{
+                val report=runCatching{DriverBundleAnalyzer.analyze(file)}
+                runOnUiThread{if(report.isSuccess){driverGpuFamily=report.getOrThrow().gpuFamily;turboControl?.isEnabled=driverGpuFamily.contains("Adreno",true);status.text="Driver selected: "+file.name+" · "+driverGpuFamily+"\nSelect the target base APK."}else status.text="Driver analysis failed: "+(report.exceptionOrNull()?.message?:"unknown error")}
+            }
+        }}
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
     private fun render(){
