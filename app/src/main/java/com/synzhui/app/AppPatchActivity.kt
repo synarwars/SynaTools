@@ -53,7 +53,7 @@ class AppPatchActivity:ComponentActivity(){
         button("Remove SynZhui patch / restore APK"){unpatch()}
         button("Install patched APK set"){installPatchedSet()}
         button("Back"){finish()}
-        root.addView(TextView(this).apply{text="This patcher currently supports 64-bit Adreno Vulkan bundles using libadrenotools. It modifies the selected APK and re-signs it with the existing SynZhui/KaosGFX PKCS12 signing identity. The patched APK signature differs from the original. Back up app data and understand the target app's install/signature requirements before replacing it. Split-APK installation and non-Adreno injection are not included in this single-APK workflow.";textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
+        root.addView(TextView(this).apply{text="This patcher currently supports 64-bit Adreno Vulkan bundles using libadrenotools. It modifies the selected APK and re-signs it with the existing SynZhui/KaosGFX PKCS12 signing identity. The patched APK signature differs from the original. Back up app data and understand the target app's install/signature requirements before replacing it. Split APKs can be re-signed and installed together; non-Adreno injection is not supported by this patcher.";textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
         setContentView(root)
     }
     private fun copySelected(uri:Uri,isDriver:Boolean){
@@ -107,10 +107,21 @@ class AppPatchActivity:ComponentActivity(){
         status.text="Removing SynZhui bootstrap and restoring manifest…"
         executor.execute{
             val output=File(cacheDir,"synzhui_restored_"+System.currentTimeMillis()+".apk")
-            val result=runCatching{AppPatchEngine.unpatchAdrenoApk(this,apk,output)}
+            val result=runCatching{
+                AppPatchEngine.unpatchAdrenoApk(this,apk,output)
+                val signedSplits=splitFiles.mapIndexed{index,split->
+                    val target=File(cacheDir,"synzhui_restored_split_"+index+".apk")
+                    AppPatchEngine.resignSplitApk(this,split,target)
+                    target
+                }
+                signedSplits
+            }
             runOnUiThread{
-                if(result.isSuccess){patchedFile=output;status.text="SynZhui patch removed. Export the restored APK.";outputPicker.launch("restored_"+apk.name)}
-                else status.text="Unpatch failed: "+(result.exceptionOrNull()?.message?:"unknown error")
+                if(result.isSuccess){
+                    patchedFile=output;patchedSplits=result.getOrThrow().toMutableList()
+                    status.text="SynZhui bootstrap removed. APK set is re-signed with the same package identity."
+                    if(patchedSplits.isEmpty())outputPicker.launch("restored_"+apk.name) else bundlePicker.launch("restored_package_bundle.zip")
+                }else status.text="Unpatch failed: "+(result.exceptionOrNull()?.message?:"unknown error")
             }
         }
     }
