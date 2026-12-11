@@ -33,7 +33,7 @@ class DriverCatalogActivity:ComponentActivity(){
         action("Refresh community releases"){loadCatalog()}
         action("Open private driver library"){showStoredBundles()}
         text("Public GitHub release feeds. GPU compatibility is checked separately; download does not mean the driver is safe to apply.",12f,false)
-        search=EditText(this).apply{hint="Search driver, GPU, repository or version";singleLine=true;setTextColor(silver);setHintTextColor(Color.GRAY)}
+        search=EditText(this).apply{hint="Search driver, GPU, repository or version";isSingleLine=true;setTextColor(silver);setHintTextColor(Color.GRAY)}
         list.addView(search)
         search.addTextChangedListener(object:android.text.TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
