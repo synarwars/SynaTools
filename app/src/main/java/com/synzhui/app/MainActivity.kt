@@ -1,6 +1,7 @@
 package com.synzhui.app
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
@@ -8,6 +9,8 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import rikka.shizuku.Shizuku
+import java.util.concurrent.TimeUnit
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
@@ -21,13 +24,35 @@ class MainActivity : ComponentActivity() {
     private val panel = Color.rgb(32, 35, 38)
     private lateinit var body: LinearLayout
 
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == SHIZUKU_REQUEST_CODE) {
+            val message = if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                val uid = runCatching { Shizuku.getUid() }.getOrNull()
+                "Shizuku permission granted (UID: " + (uid ?: "unknown") + ")."
+            } else {
+                "Shizuku permission was not granted."
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    companion object {
+        private const val SHIZUKU_REQUEST_CODE = 1107
+        private const val SHIZUKU_DOWNLOAD_URL = "https://shizuku.rikka.app/download/"
+    }
     private val archivePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) inspectArchive(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         showHome()
+    }
+
+    override fun onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        super.onDestroy()
     }
 
     private fun page(): LinearLayout {
@@ -277,6 +302,12 @@ class MainActivity : ComponentActivity() {
     private fun showExtras() {
         setContentView(page())
         brand("XTRAS  /  Device utilities")
+        tile("Root / Shizuku access", "Check available privilege without changing system files.") {
+            checkPrivilegeAccess()
+        }
+        button("Shizuku setup guide  ↗") {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_DOWNLOAD_URL)))
+        }
         tile("System overview", "Android version, SDK, device and hardware model.") {
             note("Android: ${android.os.Build.VERSION.RELEASE}\nSDK: ${android.os.Build.VERSION.SDK_INT}\nDevice: ${android.os.Build.DEVICE}\nModel: ${android.os.Build.MODEL}\nManufacturer: ${android.os.Build.MANUFACTURER}\nSupported ABIs: ${android.os.Build.SUPPORTED_ABIS.joinToString()}")
         }
@@ -297,6 +328,40 @@ class MainActivity : ComponentActivity() {
         note("Android restricts ordinary apps from clearing other apps' private cache or forcing system-wide RAM cleanup. This action only clears SynZhui's own temporary cache.")
     }
 
+    private fun checkPrivilegeAccess() {
+        val shizukuStatus = runCatching {
+            when {
+                !Shizuku.pingBinder() -> "Shizuku: service not connected. Start Shizuku first."
+                Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED -> {
+                    if (Shizuku.shouldShowRequestPermissionRationale()) {
+                        "Shizuku: permission previously denied. Review permission in Shizuku."
+                    } else {
+                        Shizuku.requestPermission(SHIZUKU_REQUEST_CODE)
+                        "Shizuku: permission request sent."
+                    }
+                }
+                else -> "Shizuku: permission granted (UID " + Shizuku.getUid() + "; 0=root, 2000=ADB shell)."
+            }
+        }.getOrElse { "Shizuku: unavailable (" + (it.message ?: "unknown error") + ")." }
+
+        Thread {
+            val rootStatus = runCatching {
+                val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
+                val finished = process.waitFor(8, TimeUnit.SECONDS)
+                if (!finished) {
+                    process.destroy()
+                    "Root: check timed out."
+                } else {
+                    val output = process.inputStream.bufferedReader().use { it.readText() }
+                    if (process.exitValue() == 0 && output.contains("uid=0")) "Root: available."
+                    else "Root: not granted or unavailable."
+                }
+            }.getOrElse { "Root: unavailable." }
+            runOnUiThread {
+                note(rootStatus + "\n" + shizukuStatus + "\nNo driver files are changed by this diagnostic.")
+            }
+        }.start()
+    }
     private fun showAbout() {
         setContentView(page())
         brand("ABOUT SYNZHUI")

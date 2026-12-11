@@ -19,7 +19,8 @@ The driver workspace is designed around complete driver packages rather than a s
 - **OpenGL ES** — inspect EGL, GLES, hardware abstraction, and supporting files.
 - **Universal** — inspect bundles for Adreno and non-Adreno GPU families.
 - **Whole-archive view** — enumerate .so, .json, metadata, firmware, XML, scripts, and other companion assets.
-- **Metadata review** — display meta.json where included.
+- **Metadata review** — display meta.json / manifest.json previews where included.
+- **Safety checks** — bounded archive entry count and size, unsafe-path and duplicate detection, ELF ABI hints, and read-only metadata inspection.
 - **ZIP / ADPKG selection** — select supported archive containers through Android's document picker.
 
 > Current implementation status: archive selection and inspection are implemented as the first functional layer. This is not yet a device driver injector. Installing or replacing graphics drivers requires a validated device-specific backend, correct partition and vendor layout handling, root/Shizuku integration, and a rollback path. The app does not claim that merely selecting an archive applies a driver.
@@ -28,6 +29,8 @@ The driver workspace is designed around complete driver packages rather than a s
 The XTRAS workspace is the home for device utilities. The current baseline includes:
 - Android version, SDK, device and model information.
 - Available-memory and low-memory status.
+- Root / Shizuku permission diagnostics; this only checks access and never changes system files.
+- Clear SynZhui temporary cache only.
 - A shortcut to Android storage settings.
 
 Additional system-level operations will only be marked complete after implementation and device testing. Android does not allow an ordinary application to arbitrarily clear another application's cache or flush system RAM.
@@ -59,11 +62,13 @@ A debug APK is for testing. It is not a release-signed production APK.
 - [x] Android 10+ minimum SDK target
 - [x] Dark silver / black / lime interface foundation
 - [x] Driver archive picker and whole-archive inventory
+- [x] Bounded read-only package analysis and unit tests
+- [x] Shizuku permission setup and Root availability diagnostics
 - [x] Vulkan, OpenGL ES, and Universal inspection entry points
 - [x] Basic device and memory information
 - [x] GitHub Actions APK artifact workflow
 - [ ] Complete driver package validation per GPU family and ABI
-- [ ] Root / Shizuku execution layer with explicit permission handling
+- [ ] Privileged driver deployment backend with explicit permission handling
 - [ ] Device-specific driver deployment and rollback
 - [ ] Full XTRAS feature implementation
 - [ ] Release build, installation testing, and verified device matrix
