@@ -25,6 +25,8 @@ class AppPatchActivity:ComponentActivity(){
     private var patchedSplits=mutableListOf<File>()
     private var targetPackage:String?=null
     private var turboEnabled=false
+    private var driverGpuFamily=""
+    private var turboControl:CheckBox?=null
     private lateinit var status:TextView
     private val driverPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)copySelected(uri,true)}
     private val apkPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)copySelected(uri,false)}
@@ -45,7 +47,8 @@ class AppPatchActivity:ComponentActivity(){
         button("Select driver bundle (.zip / .adpkg)"){driverPicker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
         button("Select target base APK"){apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
         button("Select split APKs (optional)"){splitPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
-        val turbo=CheckBox(this).apply{text="Enable Adreno turbo profile (experimental)";setTextColor(silver);isChecked=false}
+        val turbo=CheckBox(this).apply{text="Enable Adreno turbo profile (experimental)";setTextColor(silver);isChecked=false;isEnabled=false}
+        turboControl=turbo
         turbo.setOnCheckedChangeListener{_,checked->turboEnabled=checked}
         root.addView(turbo)
         root.addView(TextView(this).apply{text="Turbo requests maximum Adreno clocks through libadrenotools. Kernel thermal limits remain active; battery use and heat may increase.";textSize=11f;setTextColor(silver);setPadding(0,dp(4),0,dp(10))})
@@ -65,12 +68,12 @@ class AppPatchActivity:ComponentActivity(){
                     val buffer=ByteArray(65536);var total=0L;val limit=if(isDriver)512L*1024*1024 else 2L*1024*1024*1024
                     while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=limit){"Selected file exceeds the allowed size"};out.write(buffer,0,n)}
                 }}?:error("Unable to open selected document")
-                if(isDriver){val report=DriverBundleAnalyzer.analyze(target);require(report.isStructurallyValid){"Driver archive failed safety checks"};require(report.gpuFamily.contains("Adreno",true)){"Only Adreno Vulkan bundles are currently supported by this app patcher"};require(report.graphicsApi.contains("Vulkan",true)){"No Vulkan driver was detected"}}
+                if(isDriver){val report=DriverBundleAnalyzer.analyze(target);require(report.isStructurallyValid){"Driver archive failed safety checks"};require(report.installerType!="Recovery-flashable ZIP"){"Recovery installers cannot be injected into an app"};require(report.graphicsApi.contains("Vulkan",true)){"No Vulkan driver was detected"};require(report.architectures.isEmpty()||report.architectures.any{it.contains("arm64-v8a")}){"Driver package has no arm64-v8a library"};driverGpuFamily=report.gpuFamily}
                 else require(target.inputStream().use{input->val h=ByteArray(4);input.read(h)==4&&h.contentEquals(byteArrayOf(0x50,0x4b,0x03,0x04))}){"Selected file is not a ZIP-based APK"}
                 target
             }
             runOnUiThread{
-                if(result.isSuccess){if(isDriver)driverFile=result.getOrThrow() else apkFile=result.getOrThrow();status.text=(if(driverFile!=null)"Driver selected: ${driverFile!!.name}\n" else "")+(if(apkFile!=null)"Target APK selected: ${apkFile!!.name}" else "")}
+                if(result.isSuccess){if(isDriver){driverFile=result.getOrThrow();turboControl?.isEnabled=driverGpuFamily.contains("Adreno",true);if(!driverGpuFamily.contains("Adreno",true)){turboEnabled=false;turboControl?.isChecked=false}}else apkFile=result.getOrThrow();status.text=(if(driverFile!=null)"Driver selected: ${driverFile!!.name} · $driverGpuFamily\n" else "")+(if(apkFile!=null)"Target APK selected: ${apkFile!!.name}" else "")}
                 else status.text="Selection failed: ${result.exceptionOrNull()?.message}"
             }
         }
