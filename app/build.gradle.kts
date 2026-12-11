@@ -3,6 +3,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "com.synzhui.app"
     compileSdk = 35
+    buildFeatures { aidl = true }
     defaultConfig {
         applicationId = "com.synzhui.app"
         minSdk = 29
