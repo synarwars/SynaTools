@@ -85,7 +85,7 @@ class GamingToolsActivity : ComponentActivity() {
         addNote("Found ${apps.size} launchable apps. Search by app name or package name.")
         val search=EditText(this).apply{
             hint="Search app / package name"
-            singleLine=true
+            isSingleLine=true
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
             setPadding(dp(12),dp(10),dp(12),dp(10))
