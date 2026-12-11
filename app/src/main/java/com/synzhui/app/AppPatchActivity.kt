@@ -15,6 +15,7 @@ class AppPatchActivity:ComponentActivity(){
     private var driverFile:File?=null
     private var apkFile:File?=null
     private var patchedFile:File?=null
+    private var turboEnabled=false
     private lateinit var status:TextView
     private val driverPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)copySelected(uri,true)}
     private val apkPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)copySelected(uri,false)}
@@ -32,6 +33,10 @@ class AppPatchActivity:ComponentActivity(){
         fun button(label:String,action:()->Unit){root.addView(TextView(this).apply{text=label;textSize=14f;gravity=android.view.Gravity.CENTER;setTextColor(dark);setBackgroundColor(lime);setPadding(dp(12),dp(14),dp(12),dp(14));isClickable=true;setOnClickListener{action()}},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})}
         button("Select driver bundle (.zip / .adpkg)"){driverPicker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
         button("Select target base APK"){apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
+        val turbo=CheckBox(this).apply{text="Enable Adreno turbo profile (experimental)";setTextColor(silver);isChecked=false}
+        turbo.setOnCheckedChangeListener{_,checked->turboEnabled=checked}
+        root.addView(turbo)
+        root.addView(TextView(this).apply{text="Turbo requests maximum Adreno clocks through libadrenotools. Kernel thermal limits remain active; battery use and heat may increase.";textSize=11f;setTextColor(silver);setPadding(0,dp(4),0,dp(10))})
         button("Patch APK with custom Vulkan bootstrap"){patch()}
         button("Back"){finish()}
         root.addView(TextView(this).apply{text="This patcher currently supports 64-bit Adreno Vulkan bundles using libadrenotools. It modifies the selected APK and re-signs it with the existing SynZhui/KaosGFX PKCS12 signing identity. The patched APK signature differs from the original. Back up app data and understand the target app's install/signature requirements before replacing it. Split-APK installation and non-Adreno injection are not included in this single-APK workflow.";textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
@@ -62,7 +67,7 @@ class AppPatchActivity:ComponentActivity(){
         status.text="Patching APK. Do not close SynZhui…"
         executor.execute{
             val output=File(cacheDir,"synzhui_patched_${System.currentTimeMillis()}.apk")
-            val result=runCatching{AppPatchEngine.patchAdrenoApk(this,apk,driver,output)}
+            val result=runCatching{AppPatchEngine.patchAdrenoApk(this,apk,driver,output,turboEnabled)}
             runOnUiThread{
                 if(result.isSuccess){
                     patchedFile=output
