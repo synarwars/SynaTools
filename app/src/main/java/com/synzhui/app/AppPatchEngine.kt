@@ -31,8 +31,12 @@ object AppPatchEngine {
 
     fun patchAdrenoApk(context:Context,apkFile:File,driverZip:File,output:File,turbo:Boolean=false):AppPatchSummary {
         require(Build.SUPPORTED_ABIS.contains("arm64-v8a")){"This patcher currently requires arm64-v8a"}
+        require(driverZip.length() <= 256L * 1024L * 1024L){"Driver archive is too large for safe in-memory APK injection"}
         val report=DriverBundleAnalyzer.analyze(driverZip)
         require(report.isStructurallyValid){"Driver bundle failed archive safety checks"}
+        require(report.installerType != "Recovery-flashable ZIP"){"Recovery installers cannot be injected into an app"}
+        require(report.nativeLibraryCount > 0){"Driver bundle contains no native libraries"}
+        require(report.architectures.isEmpty() || report.architectures.any{it.contains("arm64-v8a")}){"Driver bundle has no arm64-v8a library"}
         require(report.gpuFamily.contains("Adreno",true)){"This bootstrap currently supports Adreno Vulkan bundles only"}
         require(report.graphicsApi.contains("Vulkan",true)){"Selected package does not contain a detected Vulkan driver"}
         val packageModule=ApkModule.loadApkFile(apkFile)
