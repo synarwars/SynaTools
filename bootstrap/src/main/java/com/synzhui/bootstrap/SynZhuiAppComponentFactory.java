@@ -25,6 +25,7 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
     private static AppComponentFactory originalFactory = null;
 
     private static native boolean nativeInit(String hookLibDir, String driverDir, String driverName);
+    private static native void nativeSetTurbo(boolean enabled);
 
     private static synchronized void initialize(ApplicationInfo info) {
         if (initialized) return;
@@ -63,6 +64,10 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
             String parent = library.getParentFile().getAbsolutePath() + File.separator;
             boolean ok = nativeInit(nativeDir, parent, library.getName());
             Log.i(TAG, "Custom Vulkan initialization: " + ok + " (" + library.getName() + ")");
+            if (ok && hasAsset(info.sourceDir, "assets/synzhui_turbo.flag")) {
+                nativeSetTurbo(true);
+                Log.i(TAG, "Adreno turbo mode enabled by APK profile");
+            }
         } catch (Throwable t) {
             Log.e(TAG, "Driver bootstrap failed; application will continue with system graphics", t);
         }
@@ -79,6 +84,14 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
             originalFactory = (AppComponentFactory) type.getDeclaredConstructor().newInstance();
         } catch (Throwable t) {
             Log.e(TAG, "Could not create original AppComponentFactory", t);
+        }
+    }
+
+    private static boolean hasAsset(String apkPath, String name) {
+        try (ZipFile apk = new ZipFile(apkPath)) {
+            return apk.getEntry(name) != null;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
