@@ -19,6 +19,28 @@ class DriverBundleAnalyzerTest {
     }
 
     @Test
+    fun duplicatePathsMakeReportUnsafeToStage() {
+        val report = DriverBundleReport(
+            fileCount = 2,
+            totalBytes = 10,
+            nativeLibraryCount = 0,
+            jsonCount = 0,
+            firmwareCount = 0,
+            xmlCount = 0,
+            scriptCount = 0,
+            gpuFamily = "Unknown",
+            graphicsApi = "Unknown",
+            architectures = emptySet(),
+            unsafePaths = emptyList(),
+            duplicatePaths = listOf("same/file.so"),
+            oversizedEntries = emptyList(),
+            metadataPreview = emptyList(),
+            entries = emptyList()
+        )
+        assertFalse(report.isSafeToStage)
+    }
+
+    @Test
     fun detectsTurnipVulkanBundleAndElfArchitecture() {
         val file = File.createTempFile("synzhui-driver-test", ".zip")
         try {

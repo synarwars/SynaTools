@@ -308,6 +308,9 @@ class MainActivity : ComponentActivity() {
         button("Shizuku setup guide  ↗") {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_DOWNLOAD_URL)))
         }
+        tile("Graphics hardware profile", "Read GPU and graphics system properties for compatibility checks.") {
+            showGraphicsHardwareProfile()
+        }
         tile("System overview", "Android version, SDK, device and hardware model.") {
             note("Android: ${android.os.Build.VERSION.RELEASE}\nSDK: ${android.os.Build.VERSION.SDK_INT}\nDevice: ${android.os.Build.DEVICE}\nModel: ${android.os.Build.MODEL}\nManufacturer: ${android.os.Build.MANUFACTURER}\nSupported ABIs: ${android.os.Build.SUPPORTED_ABIS.joinToString()}")
         }
@@ -360,6 +363,42 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 note(rootStatus + "\n" + shizukuStatus + "\nNo driver files are changed by this diagnostic.")
             }
+        }.start()
+    }
+    private fun showGraphicsHardwareProfile() {
+        Thread {
+            val keys = listOf("ro.hardware", "ro.hardware.egl", "ro.hardware.vulkan", "ro.board.platform", "ro.soc.manufacturer", "ro.soc.model")
+            val properties = keys.associateWith { key ->
+                runCatching {
+                    val process = Runtime.getRuntime().exec(arrayOf("getprop", key))
+                    if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                        process.destroy()
+                        ""
+                    } else process.inputStream.bufferedReader().use { it.readText().trim() }
+                }.getOrDefault("")
+            }
+            val sysfsGpu = listOf("/sys/class/kgsl/kgsl-3d0/gpu_model", "/sys/class/misc/mali0/device/gpuinfo")
+                .firstNotNullOfOrNull { path -> runCatching { File(path).takeIf { it.canRead() }?.readText()?.trim() }.getOrNull()?.takeIf { it.isNotBlank() } }
+            val evidence = (properties.values + listOf(sysfsGpu.orEmpty(), android.os.Build.HARDWARE, android.os.Build.BOARD)).joinToString(" ").lowercase()
+            val gpu = when {
+                listOf("adreno", "qcom", "qualcomm", "kgsl").any(evidence::contains) -> "Qualcomm / Adreno candidate"
+                listOf("mali", "panfrost", "panvk", "exynos").any(evidence::contains) -> "ARM Mali candidate"
+                listOf("powervr", "rogue").any(evidence::contains) -> "PowerVR candidate"
+                listOf("xclipse", "samsung") .any(evidence::contains) -> "Samsung Xclipse candidate"
+                else -> "Unknown GPU family"
+            }
+            val soc = if (android.os.Build.VERSION.SDK_INT >= 31) android.os.Build.SOC_MODEL else "Not exposed by this Android version"
+            val summary = buildString {
+                append("GPU family: ").append(gpu).append("\\n")
+                append("GPU model evidence: ").append(sysfsGpu ?: "Not readable").append("\\n")
+                append("SoC: ").append(soc).append("\\n")
+                append("Hardware: ").append(android.os.Build.HARDWARE).append("\\n")
+                append("Board: ").append(android.os.Build.BOARD).append("\\n")
+                append("ABIs: ").append(android.os.Build.SUPPORTED_ABIS.joinToString()).append("\\n")
+                properties.forEach { (key, value) -> if (value.isNotBlank()) append(key).append(": ").append(value).append("\\n") }
+                append("This is a compatibility hint, not a guarantee that a driver can be installed.")
+            }
+            runOnUiThread { note(summary) }
         }.start()
     }
     private fun showAbout() {

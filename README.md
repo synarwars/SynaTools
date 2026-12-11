@@ -28,6 +28,7 @@ The driver workspace is designed around complete driver packages rather than a s
 ### XTRAS
 The XTRAS workspace is the home for device utilities. The current baseline includes:
 - Android version, SDK, device and model information.
+- GPU / SoC property diagnostics and ABI reporting for package compatibility checks.
 - Available-memory and low-memory status.
 - Root / Shizuku permission diagnostics; this only checks access and never changes system files.
 - Clear SynZhui temporary cache only.

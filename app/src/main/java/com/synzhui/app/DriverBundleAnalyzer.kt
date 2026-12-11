@@ -25,7 +25,7 @@ data class DriverBundleReport(
     val entries: List<DriverBundleEntry>
 ) {
     val isSafeToStage: Boolean
-        get() = unsafePaths.isEmpty() && oversizedEntries.isEmpty()
+        get() = unsafePaths.isEmpty() && duplicatePaths.isEmpty() && oversizedEntries.isEmpty()
 }
 
 /**
