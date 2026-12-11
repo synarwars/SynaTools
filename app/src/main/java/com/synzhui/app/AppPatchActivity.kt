@@ -44,7 +44,7 @@ class AppPatchActivity:ComponentActivity(){
                     while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=limit){"Selected file exceeds the allowed size"};out.write(buffer,0,n)}
                 }}?:error("Unable to open selected document")
                 if(isDriver){val report=DriverBundleAnalyzer.analyze(target);require(report.isStructurallyValid){"Driver archive failed safety checks"};require(report.gpuFamily.contains("Adreno",true)){"Only Adreno Vulkan bundles are currently supported by this app patcher"};require(report.graphicsApi.contains("Vulkan",true)){"No Vulkan driver was detected"}}
-                else require(target.inputStream().use{it.readNBytes(4)}.contentEquals(byteArrayOf(0x50,0x4b,0x03,0x04))){"Selected file is not a ZIP-based APK"}
+                else require(target.inputStream().use{input->val h=ByteArray(4);input.read(h)==4&&h.contentEquals(byteArrayOf(0x50,0x4b,0x03,0x04))}){"Selected file is not a ZIP-based APK"}
                 target
             }
             runOnUiThread{
