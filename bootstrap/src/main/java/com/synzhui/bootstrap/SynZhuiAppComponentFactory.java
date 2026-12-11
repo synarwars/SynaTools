@@ -1,0 +1,224 @@
+package com.synzhui.bootstrap;
+
+import android.app.Activity;
+import android.app.AppComponentFactory;
+import android.app.Application;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.ContentProvider;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.os.Build;
+import android.util.Log;
+import org.json.JSONObject;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
+
+public final class SynZhuiAppComponentFactory extends AppComponentFactory {
+    private static final String TAG = "SynZhuiBootstrap";
+    private static final String ORIGINAL_FACTORY_KEY = "com.synzhui.ORIGINAL_FACTORY";
+    private static volatile boolean initialized = false;
+    private static AppComponentFactory originalFactory = null;
+
+    private static native boolean nativeInit(String hookLibDir, String driverDir, String driverName);
+
+    private static synchronized void initialize(ApplicationInfo info) {
+        if (initialized) return;
+        initialized = true;
+        try {
+            if (info == null || info.dataDir == null || info.sourceDir == null) return;
+            resolveOriginalFactory(info);
+            String nativeDir = info.nativeLibraryDir;
+            File bridge = new File(nativeDir, "libsynzhui_bridge.so");
+            if (!bridge.isFile()) {
+                Log.w(TAG, "Native bridge missing; using stock graphics driver");
+                return;
+            }
+            System.load(bridge.getAbsolutePath());
+            File driverRoot = new File(info.dataDir, "files/synzhui/drivers/current");
+            if (!new File(driverRoot, ".ready").isFile()) {
+                extractEmbeddedDriver(info.sourceDir, driverRoot);
+            }
+            File meta = findMeta(driverRoot);
+            String libraryName = meta == null ? null : new JSONObject(readFile(meta)).optString("libraryName", null);
+            if (libraryName == null || libraryName.trim().isEmpty() || "null".equals(libraryName)) {
+                libraryName = findVulkanLibrary(driverRoot);
+            }
+            if (libraryName == null) {
+                Log.w(TAG, "No Vulkan library in embedded driver bundle");
+                return;
+            }
+            File library = new File(driverRoot, libraryName);
+            if (!library.isFile()) {
+                library = findByBasename(driverRoot, new File(libraryName).getName());
+            }
+            if (library == null || !library.isFile()) {
+                Log.w(TAG, "Driver library not found: " + libraryName);
+                return;
+            }
+            String parent = library.getParentFile().getAbsolutePath() + File.separator;
+            boolean ok = nativeInit(nativeDir, parent, library.getName());
+            Log.i(TAG, "Custom Vulkan initialization: " + ok + " (" + library.getName() + ")");
+        } catch (Throwable t) {
+            Log.e(TAG, "Driver bootstrap failed; application will continue with system graphics", t);
+        }
+    }
+
+    private static void resolveOriginalFactory(ApplicationInfo info) {
+        try {
+            if (info.metaData == null) return;
+            String name = info.metaData.getString(ORIGINAL_FACTORY_KEY);
+            if (name == null || name.trim().isEmpty()) return;
+            Class<?> type = Class.forName(name, true, SynZhuiAppComponentFactory.class.getClassLoader());
+            originalFactory = (AppComponentFactory) type.getDeclaredConstructor().newInstance();
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not create original AppComponentFactory", t);
+        }
+    }
+
+    private static void extractEmbeddedDriver(String apkPath, File destination) throws Exception {
+        File parent = destination.getParentFile();
+        if (parent != null) parent.mkdirs();
+        File staging = new File(parent, "current.extracting");
+        deleteTree(staging);
+        staging.mkdirs();
+        try (ZipFile apk = new ZipFile(apkPath)) {
+            ZipEntry embedded = apk.getEntry("assets/synzhui_driver.zip");
+            if (embedded == null) throw new IllegalStateException("Embedded driver package is missing");
+            File temp = new File(parent, "driver_payload.zip");
+            try (InputStream in = apk.getInputStream(embedded); FileOutputStream out = new FileOutputStream(temp)) {
+                byte[] buffer = new byte[65536];
+                long total = 0;
+                int count;
+                while ((count = in.read(buffer)) != -1) {
+                    total += count;
+                    if (total > 512L * 1024L * 1024L) throw new IllegalStateException("Driver archive exceeds limit");
+                    out.write(buffer, 0, count);
+                }
+            }
+            int entries = 0;
+            long expanded = 0;
+            try (ZipInputStream zip = new ZipInputStream(new java.io.FileInputStream(temp))) {
+                ZipEntry entry;
+                while ((entry = zip.getNextEntry()) != null) {
+                    if (++entries > 20000) throw new IllegalStateException("Too many driver files");
+                    String name = entry.getName();
+                    if (!safePath(name)) throw new IllegalStateException("Unsafe driver archive path");
+                    File target = new File(staging, name);
+                    String base = staging.getCanonicalPath() + File.separator;
+                    if (!target.getCanonicalPath().startsWith(base)) throw new IllegalStateException("Driver path escaped staging directory");
+                    if (entry.isDirectory()) {
+                        target.mkdirs();
+                    } else {
+                        File p = target.getParentFile();
+                        if (p != null) p.mkdirs();
+                        try (FileOutputStream out = new FileOutputStream(target)) {
+                            byte[] buffer = new byte[65536];
+                            int count;
+                            while ((count = zip.read(buffer)) != -1) {
+                                expanded += count;
+                                if (expanded > 1024L * 1024L * 1024L) throw new IllegalStateException("Expanded driver exceeds limit");
+                                out.write(buffer, 0, count);
+                            }
+                        }
+                        target.setReadable(true, true);
+                        if (name.endsWith(".so")) target.setExecutable(true, true);
+                    }
+                    zip.closeEntry();
+                }
+            } finally {
+                temp.delete();
+            }
+        }
+        new File(staging, ".ready").createNewFile();
+        deleteTree(destination);
+        if (!staging.renameTo(destination)) throw new IllegalStateException("Could not finalize driver bundle");
+    }
+
+    private static boolean safePath(String path) {
+        if (path == null || path.length() == 0 || path.startsWith("/") || path.indexOf(92) >= 0 || path.indexOf(0) >= 0) return false;
+        String[] parts = path.split("/");
+        for (String part : parts) if (part.length() == 0 || ".".equals(part) || "..".equals(part)) return false;
+        return true;
+    }
+
+    private static File findMeta(File root) {
+        File[] files = root.listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            if (f.isFile() && "meta.json".equalsIgnoreCase(f.getName())) return f;
+            if (f.isDirectory()) {
+                File found = findMeta(f);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static File findByBasename(File root, String name) {
+        File[] files = root.listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            if (f.isFile() && name.equals(f.getName())) return f;
+            if (f.isDirectory()) {
+                File found = findByBasename(f, name);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static String findVulkanLibrary(File root) {
+        File[] files = root.listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            if (f.isFile() && f.getName().endsWith(".so") &&
+                (f.getName().toLowerCase().contains("vulkan") || f.getName().toLowerCase().contains("freedreno"))) return f.getName();
+            if (f.isDirectory()) {
+                String found = findVulkanLibrary(f);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static String readFile(File file) throws Exception {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+            byte[] b = new byte[(int)Math.min(file.length(), 131072)];
+            int n = in.read(b);
+            return new String(b, 0, Math.max(0, n), java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteTree(child);
+        file.delete();
+    }
+
+    @Override public Application instantiateApplication(ClassLoader cl, String name) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+        initialize(getApplicationInfoSafe());
+        return originalFactory != null ? originalFactory.instantiateApplication(cl, name) : super.instantiateApplication(cl, name);
+    }
+    private ApplicationInfo getApplicationInfoSafe() {
+        try { return android.app.ActivityThread.currentApplication() == null ? null : android.app.ActivityThread.currentApplication().getApplicationInfo(); }
+        catch (Throwable ignored) { return null; }
+    }
+    @Override public Activity instantiateActivity(ClassLoader cl, String name, Intent intent) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+        return originalFactory != null ? originalFactory.instantiateActivity(cl, name, intent) : super.instantiateActivity(cl, name, intent);
+    }
+    @Override public Service instantiateService(ClassLoader cl, String name, Intent intent) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+        return originalFactory != null ? originalFactory.instantiateService(cl, name, intent) : super.instantiateService(cl, name, intent);
+    }
+    @Override public BroadcastReceiver instantiateReceiver(ClassLoader cl, String name, Intent intent) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+        return originalFactory != null ? originalFactory.instantiateReceiver(cl, name, intent) : super.instantiateReceiver(cl, name, intent);
+    }
+    @Override public ContentProvider instantiateProvider(ClassLoader cl, String name) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+        return originalFactory != null ? originalFactory.instantiateProvider(cl, name) : super.instantiateProvider(cl, name);
+    }
+}
