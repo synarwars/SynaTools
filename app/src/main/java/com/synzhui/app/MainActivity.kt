@@ -5,13 +5,13 @@ import android.graphics.Color
 import android.view.Gravity
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.ComponentActivity
 import android.os.Bundle
 import java.util.zip.ZipFile
 import java.io.File
 import org.json.JSONObject
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
  private val silver=Color.rgb(205,211,214); private val lime=Color.rgb(174,239,91); private val dark=Color.rgb(15,17,19)
  private lateinit var body:LinearLayout
  private val picker=registerForActivityResult(ActivityResultContracts.OpenDocument()){u->if(u!=null)inspectArchive(u)}
