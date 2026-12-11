@@ -38,6 +38,7 @@ class AppPatchActivity:ComponentActivity(){
         root.addView(turbo)
         root.addView(TextView(this).apply{text="Turbo requests maximum Adreno clocks through libadrenotools. Kernel thermal limits remain active; battery use and heat may increase.";textSize=11f;setTextColor(silver);setPadding(0,dp(4),0,dp(10))})
         button("Patch APK with custom Vulkan bootstrap"){patch()}
+        button("Remove SynZhui patch / restore APK"){unpatch()}
         button("Back"){finish()}
         root.addView(TextView(this).apply{text="This patcher currently supports 64-bit Adreno Vulkan bundles using libadrenotools. It modifies the selected APK and re-signs it with the existing SynZhui/KaosGFX PKCS12 signing identity. The patched APK signature differs from the original. Back up app data and understand the target app's install/signature requirements before replacing it. Split-APK installation and non-Adreno injection are not included in this single-APK workflow.";textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
         setContentView(root)
@@ -75,6 +76,19 @@ class AppPatchActivity:ComponentActivity(){
                     status.text="Patch completed for ${summary.packageName}\nInjected: ${summary.injectedDex}\nNative libraries: ${summary.nativeLibraries.size}\nChoose where to save the patched APK."
                     outputPicker.launch(summary.packageName+"_synzhui.apk")
                 }else status.text="Patch failed: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+    private fun unpatch(){
+        val apk=apkFile
+        if(apk==null){status.text="Select a previously patched APK first.";return}
+        status.text="Removing SynZhui bootstrap and restoring manifest…"
+        executor.execute{
+            val output=File(cacheDir,"synzhui_restored_"+System.currentTimeMillis()+".apk")
+            val result=runCatching{AppPatchEngine.unpatchAdrenoApk(this,apk,output)}
+            runOnUiThread{
+                if(result.isSuccess){patchedFile=output;status.text="SynZhui patch removed. Export the restored APK.";outputPicker.launch("restored_"+apk.name)}
+                else status.text="Unpatch failed: "+(result.exceptionOrNull()?.message?:"unknown error")
             }
         }
     }
