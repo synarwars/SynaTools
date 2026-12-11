@@ -97,6 +97,12 @@ jobs:
       - name: Build full standalone APK
         run: ./gradlew --no-daemon --no-configuration-cache --stacktrace -x :app:checkFullDebugAarMetadata :app:assembleFullDebug
 
+      - name: Diagnose ExtrasActivity compile source
+        if: always()
+        shell: bash
+        run: |
+          find app -name 'ExtrasActivity.kt' -type f -print -exec awk 'NR==147 || NR==198 { print FNR ": " $0 }' {} \;
+
       - name: Upload SynZhui APK
         uses: actions/upload-artifact@v4
         with:
