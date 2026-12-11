@@ -195,7 +195,7 @@ class GamingToolsActivity : ComponentActivity() {
     private fun openPrivateDns(){
         base("PRIVATE DNS")
         addNote("Private DNS is an Android system-wide setting. Use a provider hostname you trust.")
-        addButton("Open Android Private DNS settings"){runCatching{startActivity(Intent(if(Build.VERSION.SDK_INT>=28)Settings.ACTION_PRIVATE_DNS_SETTINGS else Settings.ACTION_WIRELESS_SETTINGS))}.onFailure{toast("Unavailable")}}
+        addButton("Open Android Private DNS settings"){runCatching{startActivity(Intent(if(Build.VERSION.SDK_INT>=28)"android.settings.PRIVATE_DNS_SETTINGS" else Settings.ACTION_WIRELESS_SETTINGS))}.onFailure{toast("Unavailable")}}
         addButton("Set Private DNS hostname (Root / Shizuku)"){
             val e=EditText(this).apply{hint="dns.google"}
             AlertDialog.Builder(this).setTitle("Private DNS hostname").setView(e).setNegativeButton("Cancel",null)
@@ -271,10 +271,16 @@ class GamingToolsActivity : ComponentActivity() {
     }
     private fun writeConfig(uri:Uri){runCatching{contentResolver.openOutputStream(uri,"wt")?.bufferedWriter()?.use{it.write(editorText)}?:error("Cannot write")}.onSuccess{toast("Configuration exported")}.onFailure{toast("Save failed: ${it.message}")}}
     private fun runPrivileged(command:String){
-        Thread{
-            val result=runCatching{
-                val p:Process=if(Shizuku.pingBinder()&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED)Shizuku.newProcess(arrayOf("sh","-c",command),null,null)else Runtime.getRuntime().exec(arrayOf("su","-c",command))
-                val out=p.inputStream.bufferedReader().use{it.readText()};val err=p.errorStream.bufferedReader().use{it.readText()};"exit=${p.waitFor()}\n$out\n$err".trim()
+        Thread {
+            val result=runCatching {
+                if(Shizuku.pingBinder() && Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED) {
+                    ShizukuShell.run(this, command)
+                } else {
+                    val process: java.lang.Process = Runtime.getRuntime().exec(arrayOf("su","-c",command))
+                    val out=process.inputStream.bufferedReader().use{it.readText()}
+                    val err=process.errorStream.bufferedReader().use{it.readText()}
+                    "exit=${process.waitFor()}\n$out\n$err".trim()
+                }
             }.getOrElse{"No Root/Shizuku shell or command error: ${it.message}"}
             runOnUiThread{AlertDialog.Builder(this).setTitle("Command result").setMessage(result.take(8000)).setPositiveButton("OK",null).show()}
         }.start()
