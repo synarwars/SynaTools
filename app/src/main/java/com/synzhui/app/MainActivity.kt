@@ -224,53 +224,46 @@ class MainActivity : ComponentActivity() {
             val input = contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("Android could not open the selected file.")
             input.use { source -> file.outputStream().use { sink -> source.copyTo(sink) } }
+
+            val report = DriverBundleAnalyzer.analyze(file)
             setContentView(page())
             brand("DRIVER PATCH  /  Bundle analysis")
-            ZipFile(file).use { zip ->
-                val entries = zip.entries().toList().filterNot { it.isDirectory }
-                val names = entries.map { it.name }
-                val libraries = entries.filter { it.name.endsWith(".so", true) }
-                val jsonFiles = entries.filter { it.name.endsWith(".json", true) }
-                val firmware = entries.filter { it.name.contains("firmware", true) || it.name.endsWith(".fw", true) }
-                val xmlFiles = entries.filter { it.name.endsWith(".xml", true) }
-                val scripts = entries.filter { it.name.endsWith(".sh", true) }
-                val unsafe = names.filter { it.startsWith("/") || it.split("/").contains("..") }
-                val duplicates = names.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
-                val lowerNames = names.joinToString(" ").lowercase()
-                val gpu = when {
-                    "freedreno" in lowerNames || "turnip" in lowerNames || "adreno" in lowerNames -> "Adreno / Turnip"
-                    "panfrost" in lowerNames || "panvk" in lowerNames || "mali" in lowerNames -> "Mali / Panfrost / PanVK"
-                    "img" in lowerNames || "powervr" in lowerNames -> "PowerVR candidate"
-                    "swiftshader" in lowerNames -> "SwiftShader candidate"
-                    else -> "Unknown / Universal candidate"
-                }
-                val graphics = when {
-                    entries.any { it.name.contains("libvulkan", true) || it.name.contains("vulkan.", true) } -> "Vulkan package detected"
-                    entries.any { it.name.contains("libEGL", true) || it.name.contains("libGLES", true) || it.name.contains("/egl/", true) } -> "OpenGL ES / EGL package detected"
-                    else -> "Graphics package type not identified"
-                }
+            section("Package summary")
+            note(
+                "Files: ${report.fileCount}\n" +
+                "Uncompressed size: ${report.totalBytes / 1048576} MB\n" +
+                "Native libraries (.so): ${report.nativeLibraryCount}\n" +
+                "JSON metadata: ${report.jsonCount}\n" +
+                "Firmware / binary assets: ${report.firmwareCount}\n" +
+                "XML configuration: ${report.xmlCount}\n" +
+                "Shell scripts (not executed): ${report.scriptCount}"
+            )
+            note("GPU family: ${report.gpuFamily}\nGraphics API: ${report.graphicsApi}\nArchitectures: ${report.architectures.joinToString().ifBlank { "Not identified" }}")
+            if (report.unsafePaths.isNotEmpty()) {
+                note("Security warning: ${report.unsafePaths.size} unsafe archive path(s). This package must not be extracted or installed.")
+            }
+            if (report.duplicatePaths.isNotEmpty()) {
+                note("Warning: ${report.duplicatePaths.size} duplicate file path(s) detected.")
+            }
+            if (report.oversizedEntries.isNotEmpty()) {
+                note("Safety limit exceeded: ${report.oversizedEntries.joinToString().take(1200)}")
+            }
+            note(if (report.isSafeToStage) {
+                "Archive structure passed basic path and size checks. GPU/device compatibility and signature integrity still require separate validation."
+            } else {
+                "Archive is not safe to stage. No files were extracted or installed."
+            })
 
-                section("Package summary")
-                note("Files: ${entries.size}\nNative libraries (.so): ${libraries.size}\nJSON metadata: ${jsonFiles.size}\nFirmware assets: ${firmware.size}\nXML configuration: ${xmlFiles.size}\nShell scripts: ${scripts.size}")
-                note("GPU family: $gpu\nPackage type: $graphics")
-                if (unsafe.isNotEmpty()) note("Warning: ${unsafe.size} unsafe archive path(s) detected. Do not extract this bundle.")
-                if (duplicates.isNotEmpty()) note("Warning: ${duplicates.size} duplicate file path(s) detected.")
-                section("Metadata")
-                val metaEntries = jsonFiles.filter { it.name.substringAfterLast('/').equals("meta.json", true) }
-                if (metaEntries.isEmpty()) {
-                    note("No meta.json file found in this archive.")
-                } else {
-                    metaEntries.take(3).forEach { entry ->
-                        val raw = zip.getInputStream(entry).bufferedReader().use { it.readText().take(12000) }
-                        val pretty = runCatching { JSONObject(raw).toString(2) }.getOrDefault(raw)
-                        note(entry.name + "\n" + pretty)
-                    }
-                }
-                section("Complete file inventory")
-                entries.forEach { entry ->
-                    val size = if (entry.size >= 0) "  ·  ${entry.size / 1024} KB" else ""
-                    note(entry.name + size)
-                }
+            section("Metadata")
+            if (report.metadataPreview.isEmpty()) {
+                note("No readable meta.json or manifest.json file found.")
+            } else {
+                report.metadataPreview.forEach { (path, preview) -> note("$path\n$preview") }
+            }
+            section("Complete file inventory")
+            report.entries.forEach { entry ->
+                val size = if (entry.size > 0) "  ·  ${entry.size / 1024} KB" else ""
+                note("${entry.path}  ·  ${entry.kind}$size")
             }
         } catch (error: Exception) {
             setContentView(page())
