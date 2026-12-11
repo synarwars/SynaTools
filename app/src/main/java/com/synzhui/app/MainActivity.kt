@@ -234,6 +234,9 @@ class MainActivity : ComponentActivity() {
     private fun showDrivers() {
         setContentView(page())
         brand("DRIVER PATCH  /  Complete bundle workspace")
+        tile("Online driver catalog", "Browse community driver releases and import ZIP / ADPKG packages into the private library.") {
+            startActivity(Intent(this, DriverCatalogActivity::class.java))
+        }
         tile("Vulkan Driver", "Inspect Vulkan libraries, metadata and supporting files.") { chooseArchive() }
         tile("OpenGL ES Driver", "Inspect EGL, GLES, HAL, firmware and companion assets.") { chooseArchive() }
         tile("Universal Driver", "Inspect Adreno and non-Adreno driver package layouts.") { chooseArchive() }
