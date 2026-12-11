@@ -59,16 +59,25 @@ object AppPatchEngine {
             packageModule.add(ByteInputSource(bootstrap,dexName))
             packageModule.removeInputSource("assets/synzhui_driver.zip")
             packageModule.add(ByteInputSource(driverZip.readBytes(),"assets/synzhui_driver.zip"))
+            packageModule.removeInputSource("assets/synzhui_driver.sha256")
+            packageModule.add(ByteInputSource(sha256(driverZip).toByteArray(Charsets.UTF_8),"assets/synzhui_driver.sha256"))
             packageModule.removeInputSource("assets/synzhui_turbo.flag")
             if(turbo) packageModule.add(ByteInputSource(byteArrayOf(1),"assets/synzhui_turbo.flag"))
             val injected=mutableListOf<String>()
+            val nativeDigest=java.security.MessageDigest.getInstance("SHA-256")
             for(name in nativeNames){
                 val lib=File(context.applicationInfo.nativeLibraryDir,name)
                 require(lib.isFile){"Required native hook is missing: $name"}
-                val input=ByteInputSource(lib.readBytes(),"assets/synzhui_native/$name")
+                val bytes=lib.readBytes()
+                nativeDigest.update(name.toByteArray(Charsets.UTF_8))
+                nativeDigest.update(bytes)
+                val input=ByteInputSource(bytes,"assets/synzhui_native/$name")
                 packageModule.add(input)
                 injected+=name
             }
+            val nativeHash=nativeDigest.digest().joinToString(""){"%02x".format(it)}
+            packageModule.removeInputSource("assets/synzhui_native.sha256")
+            packageModule.add(ByteInputSource(nativeHash.toByteArray(Charsets.UTF_8),"assets/synzhui_native.sha256"))
             packageModule.removeDir("META-INF")
             val aligner=com.reandroid.archive.writer.ZipAligner.apkAligner()
             aligner.setFileAlignment(Pattern.compile(".*\\.so$"),16384)
@@ -116,6 +125,8 @@ object AppPatchEngine {
             module.add(ByteInputSource(restored,"AndroidManifest.xml"))
             module.removeInputSource(dexName)
             module.removeInputSource("assets/synzhui_driver.zip")
+            module.removeInputSource("assets/synzhui_driver.sha256")
+            module.removeInputSource("assets/synzhui_native.sha256")
             module.removeInputSource("assets/synzhui_original_factory.txt")
             module.removeInputSource("assets/synzhui_original_extract_native_libs.txt")
             module.removeInputSource("assets/synzhui_bootstrap_dex_name.txt")
@@ -134,6 +145,15 @@ object AppPatchEngine {
             module.close()
             unsigned.delete()
         }
+    }
+
+    private fun sha256(file:File):String {
+        val digest=java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use{input->
+            val buffer=ByteArray(65536)
+            while(true){val count=input.read(buffer);if(count<0)break;digest.update(buffer,0,count)}
+        }
+        return digest.digest().joinToString(""){"%02x".format(it)}
     }
 
     private fun readTextAsset(apk:File,path:String):String? {
