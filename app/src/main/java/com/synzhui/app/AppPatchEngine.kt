@@ -42,6 +42,8 @@ object AppPatchEngine {
             val manifest=packageModule.androidManifest ?: error("APK has no AndroidManifest.xml")
             val patched=patchBinaryManifest(manifest.bytes)
             packageModule.add(ByteInputSource(patched.first,"AndroidManifest.xml"))
+            packageModule.removeInputSource("assets/synzhui_original_factory.txt")
+            packageModule.add(ByteInputSource((patched.third ?: "").toByteArray(Charsets.UTF_8),"assets/synzhui_original_factory.txt"))
             val dexFiles=packageModule.listDexFiles()
             val dexNumber=dexFiles.mapNotNull{dexIndex(it.name)}.maxOrNull()?:0
             val dexName=if(patched.second) dexFiles.maxByOrNull{dexIndex(it.name)?:0}?.name ?: "classes2.dex"
@@ -80,8 +82,23 @@ object AppPatchEngine {
         block.readBytes(ByteArrayInputStream(bytes))
         val app=block.applicationElement?:error("Manifest has no application element")
         val factoryAttr=app.searchAttributeByResourceId(0x0101057a)?:app.searchAttributeByName("appComponentFactory")
-        val original=factoryAttr?.valueAsString
-        val already=original==FACTORY
+        val currentFactory=factoryAttr?.valueAsString
+        val already=currentFactory==FACTORY
+        val original=if(already) {
+            val iterator=app.recursiveElements()
+            var stored:String?=null
+            while(iterator.hasNext()){
+                val element=iterator.next()
+                if(element.name=="meta-data"){
+                    val nameAttr=element.searchAttributeByResourceId(0x01010003)?:element.searchAttributeByName("name")
+                    if(nameAttr?.valueAsString==ORIGINAL_FACTORY_META){
+                        val valueAttr=element.searchAttributeByResourceId(0x01010024)?:element.searchAttributeByName("value")
+                        stored=valueAttr?.valueAsString
+                    }
+                }
+            }
+            stored
+        } else currentFactory
         if(!already && !original.isNullOrBlank()){
             val meta=app.createChildElement("meta-data")
             meta.getOrCreateAndroidAttribute("name",0x01010003).valueAsString=ORIGINAL_FACTORY_META
