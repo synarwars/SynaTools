@@ -200,7 +200,13 @@ jobs:
           fi
           echo "Testing APK: $APK"
           adb install -r "$APK"
-          BADGING="$(aapt dump badging "$APK")"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          if [[ ! -x "$AAPT" ]]; then
+            echo "Missing aapt at $AAPT"
+            find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name aapt -print
+            exit 1
+          fi
+          BADGING="$("$AAPT" dump badging "$APK")"
           PACKAGE="$(printf '%s\\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
           ACTIVITY="$(printf '%s\\n' "$BADGING" | sed -n "s/^launchable-activity: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
           test -n "$PACKAGE"
