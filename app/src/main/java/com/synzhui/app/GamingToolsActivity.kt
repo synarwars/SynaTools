@@ -209,7 +209,14 @@ class GamingToolsActivity : ComponentActivity() {
         runPrivileged(script)
     }
     private fun showLogs(){base("GRAPHICS LOGS");addButton("Capture recent graphics logcat"){runPrivileged("logcat -d -t 500 -v time | grep -iE 'vulkan|turnip|mesa|angle|adreno|graphicsenvironment|synzhui' | tail -n 180")};addNote("Read-only log capture. Android may restrict access.")}
-    private fun showAutomation(){base("AUTOMATION");addNote("Shell examples for Tasker, MacroDroid or ADB after granting access:\nam force-stop PACKAGE\ncmd package compile -m speed-profile -f PACKAGE\nsettings put global window_animation_scale 0\nsettings put global window_animation_scale 1")}
+    private fun showAutomation(){
+        base("AUTOMATION")
+        addNote("Tasker / MacroDroid / ADB broadcasts for game sessions:")
+        addNote("adb shell am broadcast -a com.synzhui.action.GAME_START --es package_name com.example.game\nadb shell am broadcast -a com.synzhui.action.GAME_STOP")
+        addNote("Other shell examples:\nam force-stop PACKAGE\ncmd package compile -m speed-profile -f PACKAGE\npm trim-caches 536870912")
+        addButton("Copy GAME_START command"){val clip=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager;clip.setPrimaryClip(android.content.ClipData.newPlainText("SynZhui GAME_START","adb shell am broadcast -a com.synzhui.action.GAME_START --es package_name com.example.game"));toast("Command copied")}
+        addButton("Copy GAME_STOP command"){val clip=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager;clip.setPrimaryClip(android.content.ClipData.newPlainText("SynZhui GAME_STOP","adb shell am broadcast -a com.synzhui.action.GAME_STOP"));toast("Command copied")}
+    }
     private fun showPermissions(){
         base("PERMISSIONS")
         addButton("Overlay permission"){startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))}
@@ -293,13 +300,33 @@ class PerformanceOverlayService:Service(){
     companion object{@Volatile var running=false}
     private var wm:WindowManager?=null;private var label:TextView?=null
     private val handler=Handler(Looper.getMainLooper())
-    private val ticker=object:Runnable{override fun run(){val m=ActivityManager.MemoryInfo();(getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(m);label?.text="SYNZ  •  RAM ${m.availMem/1048576} MB free";handler.postDelayed(this,1500)}}
+    private var previousTotal=0L
+    private var previousIdle=0L
+    private fun cpuLoad():Int?=runCatching{
+        val values=File("/proc/stat").readLines().first().trim().split(Regex("\\s+")).drop(1).map{it.toLong()}
+        if(values.size<4)return@runCatching null
+        val idle=values[3]+(values.getOrNull(4)?:0)
+        val total=values.sum()
+        val result=if(previousTotal==0L||total<=previousTotal)null else (((total-previousTotal)-(idle-previousIdle)).toDouble()/(total-previousTotal)*100).toInt().coerceIn(0,100)
+        previousTotal=total;previousIdle=idle;result
+    }.getOrNull()
+    private val ticker=object:Runnable{override fun run(){
+        val mem=ActivityManager.MemoryInfo();(getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)
+        val cpu=cpuLoad()?.toString()+"%" ?: "…"
+        val power=getSystemService(POWER_SERVICE) as PowerManager
+        val thermal=when(power.currentThermalStatus){PowerManager.THERMAL_STATUS_NONE->"OK";PowerManager.THERMAL_STATUS_LIGHT->"LIGHT";PowerManager.THERMAL_STATUS_MODERATE->"MOD";PowerManager.THERMAL_STATUS_SEVERE->"SEV";PowerManager.THERMAL_STATUS_CRITICAL->"CRIT";else->"HOT"}
+        val battery=registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val temp=battery?.getIntExtra("temperature",-1)?:-1
+        val tempText=if(temp>=0)(temp/10)+"C" else "--"
+        label?.text="SYNZ · CPU $cpu · RAM ${mem.availMem/1048576}MB · $thermal · $tempText"
+        handler.postDelayed(this,1800)
+    }}
     override fun onBind(i:Intent?)=null
     override fun onCreate(){
         super.onCreate();running=true
-        if(Build.VERSION.SDK_INT>=26){val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager;nm.createNotificationChannel(NotificationChannel("synzhui_overlay","SynZhui overlay",NotificationManager.IMPORTANCE_LOW));startForeground(1201,Notification.Builder(this,"synzhui_overlay").setSmallIcon(android.R.drawable.ic_menu_info_details).setContentTitle("SynZhui overlay active").build())}
+        if(Build.VERSION.SDK_INT>=26){val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager;nm.createNotificationChannel(NotificationChannel("synzhui_overlay","SynZhui overlay",NotificationManager.IMPORTANCE_LOW));startForeground(1201,Notification.Builder(this,"synzhui_overlay").setSmallIcon(android.R.drawable.ic_menu_info_details).setContentTitle("SynZhui performance overlay active").build())}
         if(Settings.canDrawOverlays(this)){
-            label=TextView(this).apply{text="SYNZ";textSize=12f;setTextColor(Color.rgb(174,239,91));setBackgroundColor(Color.argb(210,15,17,19));setPadding(14,9,14,9)}
+            label=TextView(this).apply{text="SYNZ";textSize=11f;setTextColor(Color.rgb(174,239,91));setBackgroundColor(Color.argb(220,15,17,19));setPadding(12,8,12,8)}
             val p=WindowManager.LayoutParams(-2,-2,if(Build.VERSION.SDK_INT>=26)WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.END;y=80}
             wm=getSystemService(WINDOW_SERVICE) as WindowManager;wm?.addView(label,p);handler.post(ticker)
         }else stopSelf()
