@@ -65,7 +65,10 @@ jobs:
           from pathlib import Path
           for p in Path("app").rglob("*.kt"):
               s = p.read_text()
-              s = s.replace("com.synzhui.app.system.MainActivity", "com.synzhui.app.MainActivity")
+              s = s.replace("Intent(context, MainActivity::class.java)", "context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent()")
+              s = s.replace("Intent(this, MainActivity::class.java)", "packageManager.getLaunchIntentForPackage(packageName) ?: Intent()")
+              s = s.replace("ComponentName(context, MainActivity::class.java)", "context.packageManager.getLaunchIntentForPackage(context.packageName)?.component ?: ComponentName(context, context.javaClass)")
+              s = "\n".join(line for line in s.splitlines() if "import " not in line or "MainActivity" not in line)
               p.write_text(s)
           PY
           python3 - <<'PY'
