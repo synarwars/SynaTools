@@ -19,6 +19,8 @@ data class CatalogAsset(val repo:String,val release:String,val name:String,val u
 class DriverCatalogActivity:ComponentActivity(){
     private val lime=Color.rgb(174,239,91);private val silver=Color.rgb(205,211,214);private val dark=Color.rgb(15,17,19)
     private lateinit var list:LinearLayout
+    private lateinit var search:EditText
+    private var catalogAssets=emptyList<CatalogAsset>()
     private val executor=Executors.newSingleThreadExecutor()
     private val importPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)importBundle(uri)}
     override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);render()}
@@ -31,13 +33,20 @@ class DriverCatalogActivity:ComponentActivity(){
         action("Refresh community releases"){loadCatalog()}
         action("Open private driver library"){showStoredBundles()}
         text("Public GitHub release feeds. GPU compatibility is checked separately; download does not mean the driver is safe to apply.",12f,false)
+        search=EditText(this).apply{hint="Search driver, GPU, repository or version";singleLine=true;setTextColor(silver);setHintTextColor(Color.GRAY)}
+        list.addView(search)
+        search.addTextChangedListener(object:android.text.TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){renderCatalogAssets()}
+            override fun afterTextChanged(s:android.text.Editable?){}
+        })
         loadCatalog()
     }
     private fun text(s:String,size:Float,bold:Boolean){list.addView(TextView(this).apply{text=s;textSize=size;setTextColor(if(bold)lime else silver);if(bold)typeface=Typeface.DEFAULT_BOLD;setPadding(0,dp(8),0,dp(8))})}
     private fun action(s:String,onClick:()->Unit){list.addView(TextView(this).apply{text=s;textSize=14f;gravity=Gravity.CENTER;setTextColor(dark);setBackgroundColor(lime);setPadding(dp(10),dp(12),dp(10),dp(12));isClickable=true;setOnClickListener{onClick()}},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})}
     private val repos=listOf("The412Banner/Banners-Turnip","K11MCH1/AdrenoToolsDrivers","whitebelyash/AdrenoToolsDrivers","StevenMXZ/Adreno-Tools-Drivers","MrPurple666/purple-turnip","JimVulkan/Mali-PanVK")
     private fun loadCatalog(){
-        list.removeViews(4,(list.childCount-4).coerceAtLeast(0));text("Loading release catalog…",12f,false)
+        list.removeViews(6,(list.childCount-6).coerceAtLeast(0));text("Loading release catalog…",12f,false)
         executor.execute{
             val all=mutableListOf<CatalogAsset>();val errors=mutableListOf<String>()
             repos.forEach{repo->runCatching{
@@ -57,19 +66,32 @@ class DriverCatalogActivity:ComponentActivity(){
                 }
             }.onFailure{errors+="$repo: ${it.message}"}}
             runOnUiThread{
-                list.removeViews(3,(list.childCount-3).coerceAtLeast(0))
+                catalogAssets=all
+                list.removeViews(6,(list.childCount-6).coerceAtLeast(0))
                 if(all.isEmpty())text("No releases could be loaded. Check internet access or use Import local ZIP / ADPKG.",12f,false)
-                all.forEach{asset->
-                    text("${asset.name}",15f,true);text("${asset.repo} · ${asset.release} · ${asset.size/1048576} MB\n${asset.notes}",11f,false)
-                    action("Download to SynZhui library"){download(asset)}
-                }
+                renderCatalogAssets()
                 errors.forEach{text(it,10f,false)}
             }
         }
     }
 
+    private fun renderCatalogAssets(){
+        if(!::search.isInitialized)return
+        list.removeViews(6,(list.childCount-6).coerceAtLeast(0))
+        val q=search.text.toString().trim().lowercase()
+        val matches=catalogAssets.filter{q.isBlank()||listOf(it.name,it.repo,it.release,it.notes).any{value->value.lowercase().contains(q)}}
+        if(matches.isEmpty()){text(if(catalogAssets.isEmpty())"No driver releases loaded." else "No drivers match your search.",12f,false);return}
+        matches.forEach{asset->
+            text(asset.name,15f,true)
+            text("${asset.repo} · ${asset.release} · ${asset.size/1048576} MB\n${asset.notes}",11f,false)
+            action("Download to SynZhui library"){download(asset)}
+        }
+        text("${matches.size} driver package(s) shown",10f,false)
+    }
+
     private fun showStoredBundles(){
-        list.removeViews(4,(list.childCount-4).coerceAtLeast(0))
+        list.removeViews(6,(list.childCount-6).coerceAtLeast(0))
+        search.setText("")
         text("PRIVATE DRIVER LIBRARY",16f,true)
         val dir=File(filesDir,"drivers")
         val files=dir.listFiles()?.filter{it.isFile && (it.name.endsWith(".zip",true)||it.name.endsWith(".adpkg",true))}?.sortedBy{it.name}.orEmpty()
