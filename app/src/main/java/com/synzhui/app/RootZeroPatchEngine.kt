@@ -42,7 +42,7 @@ object RootZeroPatchEngine {
         val pkg=quote(packageName);val carrierPkg=quote(carrier.first);val zipPath=quote(zip.absolutePath)
         val script="""
             set -e
-            MOD=/data/adb/modules/${'$'}MODULE
+            MOD=/data/adb/modules/$MODULE
             mkdir -p "$STATE/optin"
             if [ ! -f "$STATE/stock_driver_prop" ]; then getprop ro.gfx.driver.0 > "$STATE/stock_driver_prop"; fi
             if [ ! -f "$STATE/optin/$packageName" ]; then
@@ -88,7 +88,7 @@ object RootZeroPatchEngine {
             fi
             CUR=$(settings get global updatable_driver_production_opt_in_apps)
             if [ "${'$'}CUR" = null ] || [ -z "${'$'}CUR" ]; then
-              rm -rf /data/adb/modules/${'$'}MODULE
+              rm -rf /data/adb/modules/$MODULE
               if [ -f "$STATE/stock_driver_prop" ]; then
                 STOCK=$(cat "$STATE/stock_driver_prop")
                 if command -v magisk >/dev/null 2>&1; then magisk resetprop ro.gfx.driver.0 "${'$'}STOCK" || true
