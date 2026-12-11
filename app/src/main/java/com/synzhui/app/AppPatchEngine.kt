@@ -44,14 +44,10 @@ object AppPatchEngine {
         try {
             val packageName=packageModule.packageName ?: error("APK package name could not be read")
             val manifest=packageModule.androidManifest ?: error("APK has no AndroidManifest.xml")
-            val currentExtract=manifest.applicationElement?.searchAttributeByResourceId(0x010104ea)?.valueAsString ?: "absent"
             val patched=patchBinaryManifest(manifest.bytes)
-            val originalExtract=if(patched.second) readTextAsset(apkFile,"assets/synzhui_original_extract_native_libs.txt") ?: "absent" else currentExtract
             packageModule.add(ByteInputSource(patched.first,"AndroidManifest.xml"))
             packageModule.removeInputSource("assets/synzhui_original_factory.txt")
             packageModule.add(ByteInputSource((patched.third ?: "").toByteArray(Charsets.UTF_8),"assets/synzhui_original_factory.txt"))
-            packageModule.removeInputSource("assets/synzhui_original_extract_native_libs.txt")
-            packageModule.add(ByteInputSource(originalExtract.toByteArray(Charsets.UTF_8),"assets/synzhui_original_extract_native_libs.txt"))
             val dexFiles=packageModule.listDexFiles()
             val dexNumber=dexFiles.mapNotNull{dexIndex(it.name)}.maxOrNull()?:0
             val dexName=if(patched.second) dexFiles.maxByOrNull{dexIndex(it.name)?:0}?.name ?: "classes2.dex"
@@ -69,8 +65,7 @@ object AppPatchEngine {
             for(name in nativeNames){
                 val lib=File(context.applicationInfo.nativeLibraryDir,name)
                 require(lib.isFile){"Required native hook is missing: $name"}
-                val input=ByteInputSource(lib.readBytes(),"lib/arm64-v8a/$name")
-                input.setMethod(ZipEntry.STORED)
+                val input=ByteInputSource(lib.readBytes(),"assets/synzhui_native/$name")
                 packageModule.add(input)
                 injected+=name
             }
@@ -115,10 +110,9 @@ object AppPatchEngine {
         try {
             val manifest=module.androidManifest ?: error("APK has no AndroidManifest.xml")
             val originalFactory=readTextAsset(inputApk,"assets/synzhui_original_factory.txt")
-            val originalExtract=readTextAsset(inputApk,"assets/synzhui_original_extract_native_libs.txt") ?: "absent"
             val dexName=readTextAsset(inputApk,"assets/synzhui_bootstrap_dex_name.txt")
                 ?: error("SynZhui bootstrap metadata is missing; this APK is not a supported patched package")
-            val restored=unpatchBinaryManifest(manifest.bytes,originalFactory,originalExtract)
+            val restored=unpatchBinaryManifest(manifest.bytes,originalFactory)
             module.add(ByteInputSource(restored,"AndroidManifest.xml"))
             module.removeInputSource(dexName)
             module.removeInputSource("assets/synzhui_driver.zip")
@@ -126,7 +120,7 @@ object AppPatchEngine {
             module.removeInputSource("assets/synzhui_original_extract_native_libs.txt")
             module.removeInputSource("assets/synzhui_bootstrap_dex_name.txt")
             module.removeInputSource("assets/synzhui_turbo.flag")
-            nativeNames.forEach{module.removeInputSource("lib/arm64-v8a/$it")}
+            nativeNames.forEach{module.removeInputSource("assets/synzhui_native/$it")}
             module.removeDir("META-INF")
             val aligner=com.reandroid.archive.writer.ZipAligner.apkAligner()
             aligner.setFileAlignment(Pattern.compile(".*\\.so$"),16384)
@@ -151,7 +145,7 @@ object AppPatchEngine {
         }.getOrNull()
     }
 
-    private fun unpatchBinaryManifest(bytes:ByteArray,originalFactory:String?,originalExtract:String):ByteArray {
+    private fun unpatchBinaryManifest(bytes:ByteArray,originalFactory:String?):ByteArray {
         val block=AndroidManifestBlock()
         block.readBytes(ByteArrayInputStream(bytes))
         val app=block.applicationElement ?: error("Manifest has no application element")
@@ -165,11 +159,6 @@ object AppPatchEngine {
         if(factory!=null) {
             if(!originalFactory.isNullOrBlank()) factory.valueAsString=originalFactory
             else app.removeAttribute(factory)
-        }
-        val extract=app.searchAttributeByResourceId(0x010104ea)?:app.searchAttributeByName("extractNativeLibs")
-        if(extract!=null) {
-            if(originalExtract=="true"||originalExtract=="false") extract.setValueAsBoolean(originalExtract.toBoolean())
-            else app.removeAttribute(extract)
         }
         block.refreshFull()
         return block.bytes
@@ -203,7 +192,6 @@ object AppPatchEngine {
             meta.getOrCreateAndroidAttribute("value",0x01010024).valueAsString=original
         }
         app.getOrCreateAndroidAttribute("appComponentFactory",0x0101057a).valueAsString=FACTORY
-        app.getOrCreateAndroidAttribute("extractNativeLibs",0x010104ea).setValueAsBoolean(true)
         block.refreshFull()
         return Triple(block.bytes,already,original)
     }
