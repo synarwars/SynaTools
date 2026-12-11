@@ -391,7 +391,7 @@ class PerformanceOverlayService:Service(){
         val thermal=when(power.currentThermalStatus){PowerManager.THERMAL_STATUS_NONE->"OK";PowerManager.THERMAL_STATUS_LIGHT->"LIGHT";PowerManager.THERMAL_STATUS_MODERATE->"MOD";PowerManager.THERMAL_STATUS_SEVERE->"SEV";PowerManager.THERMAL_STATUS_CRITICAL->"CRIT";else->"HOT"}
         val battery=registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val temp=battery?.getIntExtra("temperature",-1)?:-1
-        val tempText=if(temp>=0)(temp/10)+"C" else "--"
+        val tempText=if(temp>=0)(temp/10).toString()+"C" else "--"
         label?.text="SYNZ · $fpsText · CPU $cpu · RAM ${mem.availMem/1048576}MB · $thermal · $tempText"
         handler.postDelayed(this,1800)
     }}
@@ -409,6 +409,7 @@ class PerformanceOverlayService:Service(){
 }
 class CrosshairOverlayService:Service(){
     companion object{@Volatile var running=false}
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
     private var wm:WindowManager?=null;private var cross:View?=null
     override fun onBind(i:Intent?)=null
     override fun onCreate(){
