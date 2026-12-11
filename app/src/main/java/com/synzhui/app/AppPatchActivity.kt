@@ -56,7 +56,7 @@ class AppPatchActivity:ComponentActivity(){
         button("Remove SynZhui patch / restore APK"){unpatch()}
         button("Install patched APK set"){installPatchedSet()}
         button("Back"){finish()}
-        root.addView(TextView(this).apply{text="This patcher currently supports 64-bit Adreno Vulkan bundles using libadrenotools. It modifies the selected APK and re-signs it with the existing SynZhui/KaosGFX PKCS12 signing identity. The patched APK signature differs from the original. Back up app data and understand the target app's install/signature requirements before replacing it. Split APKs can be re-signed and installed together; non-Adreno injection is not supported by this patcher.";textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
+        root.addView(TextView(this).apply{text="This experimental custom Vulkan loader supports arm64 Android HAL driver bundles where the driver is compatible with libadrenotools. Device compatibility is not guaranteed. Adreno turbo is limited to Adreno. The APK is re-signed with the existing SynZhui/KaosGFX PKCS12 identity; back up app data and check signature requirements before replacing an installed app. Split APKs can be re-signed and installed together.";textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
         setContentView(root)
     }
     private fun copySelected(uri:Uri,isDriver:Boolean){
