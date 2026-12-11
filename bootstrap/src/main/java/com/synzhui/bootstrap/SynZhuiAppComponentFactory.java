@@ -43,9 +43,7 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
             }
             System.load(bridge.getAbsolutePath());
             File driverRoot = new File(info.dataDir, "files/synzhui/drivers/current");
-            if (!new File(driverRoot, ".ready").isFile()) {
-                extractEmbeddedDriver(info.sourceDir, driverRoot);
-            }
+            extractEmbeddedDriver(info.sourceDir, driverRoot);
             File meta = findMeta(driverRoot);
             String libraryName = meta == null ? null : new JSONObject(readFile(meta)).optString("libraryName", null);
             if (libraryName == null || libraryName.trim().isEmpty() || "null".equals(libraryName)) {
@@ -93,7 +91,9 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
 
     private static void extractEmbeddedNativeLibraries(String apkPath, File destination) throws Exception {
         File marker = new File(destination, ".ready");
-        if (marker.isFile() && new File(destination, "libsynzhui_bridge.so").isFile()) return;
+        String expectedHash = readAssetText(apkPath, "assets/synzhui_native.sha256");
+        if (expectedHash != null && marker.isFile() && expectedHash.equals(readTextFile(marker)) &&
+            new File(destination, "libsynzhui_bridge.so").isFile()) return;
         deleteTree(destination);
         destination.mkdirs();
         long total = 0;
@@ -126,7 +126,38 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
         if (!new File(destination, "libsynzhui_bridge.so").isFile()) {
             throw new IllegalStateException("Embedded native bridge is missing");
         }
-        marker.createNewFile();
+        writeTextFile(marker, expectedHash == null ? "" : expectedHash);
+    }
+
+    private static String readAssetText(String apkPath, String assetName) {
+        try (ZipFile apk = new ZipFile(apkPath)) {
+            ZipEntry entry = apk.getEntry(assetName);
+            if (entry == null) return null;
+            try (InputStream in = apk.getInputStream(entry)) {
+                byte[] data = new byte[4096];
+                int count = in.read(data);
+                return count <= 0 ? null : new String(data, 0, count, java.nio.charset.StandardCharsets.UTF_8).trim();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not read embedded asset " + assetName, t);
+            return null;
+        }
+    }
+
+    private static String readTextFile(File file) {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+            byte[] data = new byte[4096];
+            int count = in.read(data);
+            return count <= 0 ? "" : new String(data, 0, count, java.nio.charset.StandardCharsets.UTF_8).trim();
+        } catch (Throwable ignored) { return ""; }
+    }
+
+    private static void writeTextFile(File file, String value) throws Exception {
+        File parent = file.getParentFile();
+        if (parent != null) parent.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
     }
 
     private static boolean hasAsset(String apkPath, String name) {
@@ -155,6 +186,9 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
     }
 
     private static void extractEmbeddedDriver(String apkPath, File destination) throws Exception {
+        String expectedHash = readAssetText(apkPath, "assets/synzhui_driver.sha256");
+        File marker = new File(destination, ".ready");
+        if (expectedHash != null && marker.isFile() && expectedHash.equals(readTextFile(marker))) return;
         File parent = destination.getParentFile();
         if (parent != null) parent.mkdirs();
         File staging = new File(parent, "current.extracting");
@@ -208,7 +242,7 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
                 temp.delete();
             }
         }
-        new File(staging, ".ready").createNewFile();
+        writeTextFile(new File(staging, ".ready"), expectedHash == null ? "" : expectedHash);
         deleteTree(destination);
         if (!staging.renameTo(destination)) throw new IllegalStateException("Could not finalize driver bundle");
     }
