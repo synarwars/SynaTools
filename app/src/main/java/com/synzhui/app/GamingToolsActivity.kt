@@ -206,9 +206,29 @@ class GamingToolsActivity : ComponentActivity() {
         addButton("Restore Private DNS automatic"){runPrivileged("settings put global private_dns_mode opportunistic; settings delete global private_dns_specifier")}
     }
     private fun setAngleFor(pkg:String,enable:Boolean){
-        val script=if(enable)"settings put global angle_gl_driver_selection_pkgs ${q(pkg)}; settings put global angle_gl_driver_selection_values angle"
-        else "settings put global angle_gl_driver_selection_pkgs ''; settings put global angle_gl_driver_selection_values ''"
-        runPrivileged(script)
+        Thread{
+            val result=runCatching{
+                fun readSetting(key:String):String{
+                    val output=executePrivileged("settings get global $key | tail -n 1").trim()
+                    return if(output=="null")"" else output
+                }
+                val packages=readSetting("angle_gl_driver_selection_pkgs").split(',').filter{it.isNotBlank()}.toMutableList()
+                val values=readSetting("angle_gl_driver_selection_values").split(',').filter{it.isNotBlank()}.toMutableList()
+                while(values.size<packages.size)values.add("native")
+                while(values.size>packages.size)values.removeAt(values.lastIndex)
+                val index=packages.indexOf(pkg)
+                if(enable){
+                    if(index>=0)values[index]="angle" else{packages.add(pkg);values.add("angle")}
+                }else if(index>=0){packages.removeAt(index);values.removeAt(index)}
+                val command=if(packages.isEmpty()){
+                    "settings delete global angle_gl_driver_selection_pkgs; settings delete global angle_gl_driver_selection_values"
+                }else{
+                    "settings put global angle_gl_driver_selection_pkgs "+q(packages.joinToString(","))+"; settings put global angle_gl_driver_selection_values "+q(values.joinToString(","))
+                }
+                executePrivileged(command)
+            }
+            runOnUiThread{AlertDialog.Builder(this).setTitle("ANGLE setting").setMessage(result.getOrElse{"Could not update ANGLE: "+(it.message?:"Root or Shizuku permission is required")}).setPositiveButton("OK",null).show()}
+        }.start()
     }
     private fun showLogs(){base("GRAPHICS LOGS");addButton("Capture recent graphics logcat"){runPrivileged("logcat -d -t 500 -v time | grep -iE 'vulkan|turnip|mesa|angle|adreno|graphicsenvironment|synzhui' | tail -n 180")};addNote("Read-only log capture. Android may restrict access.")}
     private fun showAutomation(){
@@ -308,18 +328,20 @@ class GamingToolsActivity : ComponentActivity() {
         AlertDialog.Builder(this).setTitle(name).setView(input).setNegativeButton("Cancel",null).setNeutralButton("Save As"){_,_->editorText=input.text.toString();saveConfig.launch(name)}.setPositiveButton("Keep editing"){_,_->editorText=input.text.toString();editConfig(name)}.show()
     }
     private fun writeConfig(uri:Uri){runCatching{contentResolver.openOutputStream(uri,"wt")?.bufferedWriter()?.use{it.write(editorText)}?:error("Cannot write")}.onSuccess{toast("Configuration exported")}.onFailure{toast("Save failed: ${it.message}")}}
+    private fun executePrivileged(command:String):String {
+        if(Shizuku.pingBinder()&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED){
+            return ShizukuShell.run(this,command)
+        }
+        val process:java.lang.Process=Runtime.getRuntime().exec(arrayOf("su","-c",command))
+        val out=process.inputStream.bufferedReader().use{it.readText()}
+        val err=process.errorStream.bufferedReader().use{it.readText()}
+        val code=process.waitFor()
+        if(code!=0)throw IllegalStateException((err.ifBlank{out}).ifBlank{"Command exit code $code"})
+        return (out+"\n"+err).trim()
+    }
     private fun runPrivileged(command:String){
-        Thread {
-            val result=runCatching {
-                if(Shizuku.pingBinder() && Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED) {
-                    ShizukuShell.run(this, command)
-                } else {
-                    val process: java.lang.Process = Runtime.getRuntime().exec(arrayOf("su","-c",command))
-                    val out=process.inputStream.bufferedReader().use{it.readText()}
-                    val err=process.errorStream.bufferedReader().use{it.readText()}
-                    "exit=${process.waitFor()}\n$out\n$err".trim()
-                }
-            }.getOrElse{"No Root/Shizuku shell or command error: ${it.message}"}
+        Thread{
+            val result=runCatching{executePrivileged(command)}.getOrElse{"No Root/Shizuku shell or command error: "+(it.message?:"unknown error")}
             runOnUiThread{AlertDialog.Builder(this).setTitle("Command result").setMessage(result.take(8000)).setPositiveButton("OK",null).show()}
         }.start()
     }
