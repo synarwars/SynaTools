@@ -21,6 +21,7 @@ class DriverBundleAnalyzerTest {
     @Test
     fun duplicatePathsMakeReportUnsafeToStage() {
         val report = DriverBundleReport(
+            archiveSha256 = "0".repeat(64),
             fileCount = 2,
             totalBytes = 10,
             nativeLibraryCount = 0,
@@ -63,6 +64,7 @@ class DriverBundleAnalyzerTest {
             }
 
             val report = DriverBundleAnalyzer.analyze(file)
+            assertEquals(64, report.archiveSha256.length)
             assertEquals("Adreno / Turnip", report.gpuFamily)
             assertEquals("Vulkan + OpenGL ES / EGL", report.graphicsApi)
             assertTrue(report.architectures.contains("arm64-v8a (ELF)"))

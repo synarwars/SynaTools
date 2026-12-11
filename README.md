@@ -20,7 +20,7 @@ The driver workspace is designed around complete driver packages rather than a s
 - **Universal** — inspect bundles for Adreno and non-Adreno GPU families.
 - **Whole-archive view** — enumerate .so, .json, metadata, firmware, XML, scripts, and other companion assets.
 - **Metadata review** — display meta.json / manifest.json previews where included.
-- **Safety checks** — bounded archive entry count and size, unsafe-path and duplicate detection, ELF ABI hints, and read-only metadata inspection.
+- **Safety checks** — bounded archive entry count and size, unsafe-path and duplicate detection, ELF ABI hints, SHA-256 integrity fingerprint, and read-only metadata inspection.
 - **ZIP / ADPKG selection** — select supported archive containers through Android's document picker.
 
 > Current implementation status: archive selection and inspection are implemented as the first functional layer. This is not yet a device driver injector. Installing or replacing graphics drivers requires a validated device-specific backend, correct partition and vendor layout handling, root/Shizuku integration, and a rollback path. The app does not claim that merely selecting an archive applies a driver.
@@ -30,6 +30,8 @@ The XTRAS workspace is the home for device utilities. The current baseline inclu
 - Android version, SDK, device and model information.
 - GPU / SoC property diagnostics and ABI reporting for package compatibility checks.
 - Available-memory and low-memory status.
+- Display resolution, density and refresh-rate diagnostics.
+- Battery temperature and Android thermal-status diagnostics.
 - Root / Shizuku permission diagnostics; this only checks access and never changes system files.
 - Clear SynZhui temporary cache only.
 - A shortcut to Android storage settings.

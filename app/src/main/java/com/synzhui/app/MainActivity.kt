@@ -1,11 +1,13 @@
 package com.synzhui.app
 
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -244,61 +246,96 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun inspectArchive(uri: Uri) {
-        val file = File(cacheDir, "synzhui_driver_bundle.zip")
-        try {
-            val input = contentResolver.openInputStream(uri)
-                ?: throw IllegalStateException("Android could not open the selected file.")
-            input.use { source -> file.outputStream().use { sink -> source.copyTo(sink) } }
-
-            val report = DriverBundleAnalyzer.analyze(file)
-            setContentView(page())
-            brand("DRIVER PATCH  /  Bundle analysis")
-            section("Package summary")
-            note(
-                "Files: ${report.fileCount}\n" +
-                "Uncompressed size: ${report.totalBytes / 1048576} MB\n" +
-                "Native libraries (.so): ${report.nativeLibraryCount}\n" +
-                "JSON metadata: ${report.jsonCount}\n" +
-                "Firmware / binary assets: ${report.firmwareCount}\n" +
-                "XML configuration: ${report.xmlCount}\n" +
-                "Shell scripts (not executed): ${report.scriptCount}"
-            )
-            note("GPU family: ${report.gpuFamily}\nGraphics API: ${report.graphicsApi}\nArchitectures: ${report.architectures.joinToString().ifBlank { "Not identified" }}")
-            if (report.unsafePaths.isNotEmpty()) {
-                note("Security warning: ${report.unsafePaths.size} unsafe archive path(s). This package must not be extracted or installed.")
+        setContentView(page())
+        brand("DRIVER PATCH  /  Analyzing bundle")
+        note("Reading archive safely. Large packages are processed in the background.")
+        Thread {
+            val result = runCatching {
+                val file = File(cacheDir, "synzhui_driver_bundle.zip")
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Android could not open the selected file.")
+                input.use { source -> file.outputStream().use { sink -> source.copyTo(sink) } }
+                DriverBundleAnalyzer.analyze(file)
             }
-            if (report.duplicatePaths.isNotEmpty()) {
-                note("Warning: ${report.duplicatePaths.size} duplicate file path(s) detected.")
+            runOnUiThread {
+                setContentView(page())
+                if (result.isSuccess) {
+                    brand("DRIVER PATCH  /  Bundle analysis")
+                    renderBundleReport(result.getOrThrow())
+                } else {
+                    brand("DRIVER PATCH  /  Read error")
+                    note(result.exceptionOrNull()?.message ?: "The selected archive could not be read.")
+                }
+                button("Select another bundle") { chooseArchive() }
+                button("Back to Driver Patch") { showDrivers() }
             }
-            if (report.oversizedEntries.isNotEmpty()) {
-                note("Safety limit exceeded: ${report.oversizedEntries.joinToString().take(1200)}")
-            }
-            note(if (report.isSafeToStage) {
-                "Archive structure passed basic path and size checks. GPU/device compatibility and signature integrity still require separate validation."
-            } else {
-                "Archive is not safe to stage. No files were extracted or installed."
-            })
-
-            section("Metadata")
-            if (report.metadataPreview.isEmpty()) {
-                note("No readable meta.json or manifest.json file found.")
-            } else {
-                report.metadataPreview.forEach { (path, preview) -> note("$path\n$preview") }
-            }
-            section("Complete file inventory")
-            report.entries.forEach { entry ->
-                val size = if (entry.size > 0) "  ·  ${entry.size / 1024} KB" else ""
-                note("${entry.path}  ·  ${entry.kind}$size")
-            }
-        } catch (error: Exception) {
-            setContentView(page())
-            brand("DRIVER PATCH  /  Read error")
-            note(error.message ?: "The selected archive could not be read.")
-        }
-        button("Select another bundle") { chooseArchive() }
-        button("Back to Driver Patch") { showDrivers() }
+        }.start()
     }
 
+    private fun renderBundleReport(report: DriverBundleReport) {
+        section("Package summary")
+        note(
+            "Files: ${report.fileCount}\n" +
+            "Uncompressed size: ${report.totalBytes / 1048576} MB\n" +
+            "Native libraries (.so): ${report.nativeLibraryCount}\n" +
+            "JSON metadata: ${report.jsonCount}\n" +
+            "Firmware / binary assets: ${report.firmwareCount}\n" +
+            "XML configuration: ${report.xmlCount}\n" +
+            "Shell scripts (not executed): ${report.scriptCount}"
+        )
+        note("SHA-256: ${report.archiveSha256}")
+        note("GPU family: ${report.gpuFamily}\nGraphics API: ${report.graphicsApi}\nArchitectures: ${report.architectures.joinToString().ifBlank { "Not identified" }}")
+        if (report.unsafePaths.isNotEmpty()) note("Security warning: ${report.unsafePaths.size} unsafe archive path(s). Do not extract or install this package.")
+        if (report.duplicatePaths.isNotEmpty()) note("Warning: ${report.duplicatePaths.size} duplicate file path(s) detected.")
+        if (report.oversizedEntries.isNotEmpty()) note("Safety limit exceeded: ${report.oversizedEntries.joinToString().take(1200)}")
+        note(if (report.isSafeToStage) {
+            "Archive structure passed basic path, duplicate and size checks. GPU/device compatibility and signature integrity still require separate validation."
+        } else {
+            "Archive is not safe to stage. No files were extracted or installed."
+        })
+        section("Metadata")
+        if (report.metadataPreview.isEmpty()) note("No readable meta.json or manifest.json file found.")
+        else report.metadataPreview.forEach { (path, preview) -> note(path + "\n" + preview) }
+        section("Complete file inventory")
+        report.entries.forEach { entry ->
+            val size = if (entry.size > 0) "  ·  ${entry.size / 1024} KB" else ""
+            note("${entry.path}  ·  ${entry.kind}$size")
+        }
+    }
+
+    private fun showDisplayDiagnostics() {
+        val metrics = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealMetrics(metrics)
+        @Suppress("DEPRECATION")
+        val refreshRate = windowManager.defaultDisplay.refreshRate
+        note("Resolution: ${metrics.widthPixels} × ${metrics.heightPixels}\nDensity: ${metrics.densityDpi} dpi\nRefresh rate: ${"%.2f".format(refreshRate)} Hz")
+    }
+
+    private fun showBatteryThermalStatus() {
+        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra("level", -1) ?: -1
+        val temperature = battery?.getIntExtra("temperature", -1) ?: -1
+        val status = battery?.getIntExtra("status", -1) ?: -1
+        val charging = when (status) {
+            2 -> "Charging"
+            5 -> "Full"
+            3, 4 -> "Not charging"
+            else -> "Unknown"
+        }
+        val power = getSystemService(POWER_SERVICE) as PowerManager
+        val thermal = when (power.currentThermalStatus) {
+            PowerManager.THERMAL_STATUS_NONE -> "None"
+            PowerManager.THERMAL_STATUS_LIGHT -> "Light"
+            PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"
+            PowerManager.THERMAL_STATUS_SEVERE -> "Severe"
+            PowerManager.THERMAL_STATUS_CRITICAL -> "Critical"
+            PowerManager.THERMAL_STATUS_EMERGENCY -> "Emergency"
+            PowerManager.THERMAL_STATUS_SHUTDOWN -> "Shutdown"
+            else -> "Unknown"
+        }
+        note("Battery: ${if (level >= 0) "$level%" else "Unavailable"}\nBattery temperature: ${if (temperature >= 0) "${temperature / 10.0} °C" else "Unavailable"}\nCharging: $charging\nThermal status: $thermal")
+    }
     private fun showExtras() {
         setContentView(page())
         brand("XTRAS  /  Device utilities")
@@ -318,6 +355,12 @@ class MainActivity : ComponentActivity() {
             val info = android.app.ActivityManager.MemoryInfo()
             (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(info)
             note("Available memory: ${info.availMem / 1048576} MB\nTotal memory: ${info.totalMem / 1048576} MB\nLow memory: ${info.lowMemory}")
+        }
+        tile("Display diagnostics", "Read screen resolution, density and refresh rate.") {
+            showDisplayDiagnostics()
+        }
+        tile("Battery & thermal status", "Read battery level, temperature and Android thermal status.") {
+            showBatteryThermalStatus()
         }
         tile("Storage settings", "Open Android storage management.") {
             runCatching { startActivity(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }

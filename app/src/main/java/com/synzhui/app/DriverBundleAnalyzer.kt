@@ -4,10 +4,12 @@ import org.json.JSONObject
 import java.io.File
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipFile
+import java.security.MessageDigest
 
 data class DriverBundleEntry(val path: String, val size: Long, val kind: String)
 
 data class DriverBundleReport(
+    val archiveSha256: String,
     val fileCount: Int,
     val totalBytes: Long,
     val nativeLibraryCount: Int,
@@ -40,6 +42,7 @@ object DriverBundleAnalyzer {
 
     fun analyze(file: File): DriverBundleReport {
         require(file.isFile && file.canRead()) { "Selected package is not a readable file." }
+        val archiveHash = sha256(file)
         ZipFile(file).use { zip ->
             val all = zip.entries().asSequence().toList()
             require(all.size <= MAX_ENTRIES) { "Archive contains too many entries (${all.size})." }
@@ -142,6 +145,7 @@ object DriverBundleAnalyzer {
             }
 
             return DriverBundleReport(
+                archiveSha256 = archiveHash,
                 fileCount = entries.size,
                 totalBytes = totalBytes,
                 nativeLibraryCount = entries.count { it.name.endsWith(".so", true) },
@@ -176,6 +180,18 @@ object DriverBundleAnalyzer {
         }
     }
 
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+    }
     fun isSafeArchivePath(path: String): Boolean {
         if (path.isBlank() || path.indexOf('\u0000') >= 0 || path.startsWith('/') || path.startsWith('\\')) return false
         if (path.contains('\\')) return false
