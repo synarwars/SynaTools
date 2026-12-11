@@ -195,6 +195,21 @@ jobs:
           print("Verified provider:", explicit_call)
           print("Verified BC dependency:", gradle_file)
           print("Verified deferred Application startup and guarded Driver Patch:", app_file, activity_file)
+          # The bundled BC provider now fixes the original PKCS12 startup crash.
+          # Restore eager runtime construction so every Driver Patch callback sees a ready engine.
+          eager_comment = "// Driver Patch is initialized on demand from its activity."
+          if eager_comment not in app_file.read_text():
+              raise SystemExit("Expected deferred-init marker is missing")
+          app_file.write_text(app_file.read_text().replace(eager_comment, eager_call, 1))
+          activity_text = activity_file.read_text()
+          guarded_line = next((line for line in activity_text.splitlines() if init_call in line and "try {" in line), None)
+          if guarded_line:
+              activity_file.write_text("\n".join(line for line in activity_text.splitlines() if line != guarded_line) + "\n")
+          if eager_call not in app_file.read_text():
+              raise SystemExit("Eager Driver Patch initialization was not restored")
+          if init_call in activity_file.read_text():
+              raise SystemExit("Duplicate activity initialization remains")
+          print("Verified eager Driver Patch runtime initialization after PKCS12 provider fix:", app_file)
           PY
           chmod +x ./gradlew
 
