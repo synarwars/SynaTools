@@ -1,0 +1,118 @@
+package com.synzhui.app
+
+import android.content.Context
+import android.os.Build
+import com.android.apksig.ApkSigner
+import com.reandroid.apk.ApkModule
+import com.reandroid.archive.ByteInputSource
+import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.cert.X509Certificate
+import java.util.regex.Pattern
+import java.util.zip.ZipEntry
+
+data class AppPatchSummary(
+    val packageName:String,
+    val originalFactory:String?,
+    val injectedDex:String,
+    val nativeLibraries:List<String>,
+    val output:File
+)
+
+object AppPatchEngine {
+    private const val FACTORY="com.synzhui.bootstrap.SynZhuiAppComponentFactory"
+    private const val ORIGINAL_FACTORY_META="com.synzhui.ORIGINAL_FACTORY"
+    private const val SIGNING_ALIAS="kaosgfx"
+    private const val SIGNING_PASSWORD="kaosgfx"
+    private val nativeNames=listOf("libsynzhui_bridge.so","libmain_hook.so","libhook_impl.so","libfile_redirect_hook.so","libgsl_alloc_hook.so")
+
+    fun patchAdrenoApk(context:Context,apkFile:File,driverZip:File,output:File):AppPatchSummary {
+        require(Build.SUPPORTED_ABIS.contains("arm64-v8a")){"This patcher currently requires arm64-v8a"}
+        val report=DriverBundleAnalyzer.analyze(driverZip)
+        require(report.isStructurallyValid){"Driver bundle failed archive safety checks"}
+        require(report.gpuFamily.contains("Adreno",true)){"This bootstrap currently supports Adreno Vulkan bundles only"}
+        require(report.graphicsApi.contains("Vulkan",true)){"Selected package does not contain a detected Vulkan driver"}
+        val packageModule=ApkModule.loadApkFile(apkFile)
+        val unsigned=File.createTempFile("synzhui_unsigned_",".apk",context.cacheDir)
+        try {
+            val packageName=packageModule.packageName ?: error("APK package name could not be read")
+            val manifest=packageModule.androidManifest ?: error("APK has no AndroidManifest.xml")
+            val patched=patchBinaryManifest(manifest.bytes)
+            packageModule.add(ByteInputSource(patched.first,"AndroidManifest.xml"))
+            val dexFiles=packageModule.listDexFiles()
+            val dexNumber=dexFiles.mapNotNull{dexIndex(it.name)}.maxOrNull()?:0
+            val dexName=if(patched.second) dexFiles.maxByOrNull{dexIndex(it.name)?:0}?.name ?: "classes2.dex"
+                else if(dexNumber==0)"classes.dex" else "classes${dexNumber+1}.dex"
+            if(patched.second) packageModule.removeInputSource(dexName)
+            val bootstrap=context.assets.open("synzhui_bootstrap.dex").use{it.readBytes()}
+            packageModule.add(ByteInputSource(bootstrap,dexName))
+            packageModule.removeInputSource("assets/synzhui_driver.zip")
+            packageModule.add(ByteInputSource(driverZip.readBytes(),"assets/synzhui_driver.zip"))
+            val injected=mutableListOf<String>()
+            for(name in nativeNames){
+                val lib=File(context.applicationInfo.nativeLibraryDir,name)
+                require(lib.isFile){"Required native hook is missing: $name"}
+                val input=ByteInputSource(lib.readBytes(),"lib/arm64-v8a/$name")
+                input.setMethod(ZipEntry.STORED)
+                packageModule.add(input)
+                injected+=name
+            }
+            packageModule.removeDir("META-INF")
+            val aligner=com.reandroid.archive.writer.ZipAligner.apkAligner()
+            aligner.setFileAlignment(Pattern.compile(".*\\.so$"),16384)
+            val writer=packageModule.createApkFileWriter(unsigned)
+            writer.zipAligner=aligner
+            writer.write()
+            writer.close()
+            signApk(context,unsigned,output)
+            return AppPatchSummary(packageName,patched.third,dexName,injected,output)
+        } finally {
+            packageModule.close()
+            unsigned.delete()
+        }
+    }
+
+    private fun patchBinaryManifest(bytes:ByteArray):Triple<ByteArray,Boolean,String?> {
+        val block=AndroidManifestBlock()
+        block.readBytes(ByteArrayInputStream(bytes))
+        val app=block.applicationElement?:error("Manifest has no application element")
+        val factoryAttr=app.searchAttributeByResourceId(0x0101057a)?:app.searchAttributeByName("appComponentFactory")
+        val original=factoryAttr?.valueAsString
+        val already=original==FACTORY
+        if(!already && !original.isNullOrBlank()){
+            val meta=app.createChildElement("meta-data")
+            meta.getOrCreateAndroidAttribute("name",0x01010003).valueAsString=ORIGINAL_FACTORY_META
+            meta.getOrCreateAndroidAttribute("value",0x01010024).valueAsString=original
+        }
+        app.getOrCreateAndroidAttribute("appComponentFactory",0x0101057a).valueAsString=FACTORY
+        app.getOrCreateAndroidAttribute("extractNativeLibs",0x010104ea).setValueAsBoolean(true)
+        block.refreshFull()
+        return Triple(block.bytes,already,original)
+    }
+
+    private fun dexIndex(name:String):Int? {
+        if(name=="classes.dex")return 1
+        val m=Regex("^classes([0-9]+)\\.dex$").matchEntire(name)?:return null
+        return m.groupValues[1].toIntOrNull()
+    }
+
+    private fun signApk(context:Context,input:File,output:File){
+        val password=SIGNING_PASSWORD.toCharArray()
+        val keyStore=KeyStore.getInstance("PKCS12")
+        context.assets.open("synzhui_signing.p12").use{keyStore.load(it,password)}
+        val key=keyStore.getKey(SIGNING_ALIAS,password) as? PrivateKey?:error("Signing key alias is unavailable")
+        val chain=keyStore.getCertificateChain(SIGNING_ALIAS)?.map{it as X509Certificate}
+            ?:error("Signing certificate chain is unavailable")
+        val signer=ApkSigner.SignerConfig.Builder(SIGNING_ALIAS,key,chain).setMinSdkVersion(29).build()
+        output.parentFile?.mkdirs()
+        ApkSigner.Builder(listOf(signer))
+            .setInputApk(input).setOutputApk(output)
+            .setMinSdkVersion(29)
+            .setV1SigningEnabled(true).setV2SigningEnabled(true).setV3SigningEnabled(true).setV4SigningEnabled(false)
+            .setLibraryPageAlignmentBytes(16384)
+            .build().sign()
+    }
+}
