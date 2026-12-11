@@ -26,3 +26,9 @@ Java_com_synzhui_bootstrap_SynZhuiAppComponentFactory_nativeInit(
         hooks.c_str(), directory.c_str(), name.c_str(), nullptr, nullptr);
     return handle ? JNI_TRUE : JNI_FALSE;
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_synzhui_bootstrap_SynZhuiAppComponentFactory_nativeSetTurbo(
+    JNIEnv *, jclass, jboolean enabled) {
+    adrenotools_set_turbo(enabled == JNI_TRUE);
+}
