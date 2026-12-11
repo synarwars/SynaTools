@@ -70,7 +70,6 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
 
     private static void resolveOriginalFactory(ApplicationInfo info) {
         try {
-            if (info.metaData == null) return;
             String name = readOriginalFactoryFromApk(info.sourceDir);
             if ((name == null || name.trim().isEmpty()) && info.metaData != null) {
                 name = info.metaData.getString(ORIGINAL_FACTORY_KEY);
