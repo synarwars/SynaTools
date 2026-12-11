@@ -95,7 +95,7 @@ jobs:
               s = p.read_text()
               marker = "setContent {"
               if "val activityContext = this" not in s and marker in s:
-                  s = s.replace(marker, "val activityContext = this\\n        setContent {", 1)
+                  s = s.replace(marker, "val activityContext = this\n        setContent {", 1)
               s = s.replace(f"this@{label}", "activityContext")
               p.write_text(s)
           p = Path("app/src/main/java/com/synzhui/app/system/MainActivity.kt")
