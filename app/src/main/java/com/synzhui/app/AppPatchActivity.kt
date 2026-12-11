@@ -1,5 +1,11 @@
 package com.synzhui.app
 import android.net.Uri
+import android.content.Intent
+import android.app.PendingIntent
+import android.content.pm.PackageInstaller
+import android.provider.Settings
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import android.os.Bundle
 import android.widget.*
 import android.graphics.Color
@@ -15,11 +21,16 @@ class AppPatchActivity:ComponentActivity(){
     private var driverFile:File?=null
     private var apkFile:File?=null
     private var patchedFile:File?=null
+    private var splitFiles=mutableListOf<File>()
+    private var patchedSplits=mutableListOf<File>()
+    private var targetPackage:String?=null
     private var turboEnabled=false
     private lateinit var status:TextView
     private val driverPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)copySelected(uri,true)}
     private val apkPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)copySelected(uri,false)}
+    private val splitPicker=registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->if(uris.isNotEmpty())copySplitFiles(uris)}
     private val outputPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")){uri->if(uri!=null)savePatched(uri)}
+    private val bundlePicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->if(uri!=null)saveBundle(uri)}
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState);render()
         intent.getStringExtra("driver_path")?.let{path->File(path).takeIf{it.isFile}?.let{driverFile=it;status.text="Driver selected: "+it.name+"\nSelect the target base APK."}}
@@ -33,12 +44,14 @@ class AppPatchActivity:ComponentActivity(){
         fun button(label:String,action:()->Unit){root.addView(TextView(this).apply{text=label;textSize=14f;gravity=android.view.Gravity.CENTER;setTextColor(dark);setBackgroundColor(lime);setPadding(dp(12),dp(14),dp(12),dp(14));isClickable=true;setOnClickListener{action()}},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})}
         button("Select driver bundle (.zip / .adpkg)"){driverPicker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
         button("Select target base APK"){apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
+        button("Select split APKs (optional)"){splitPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
         val turbo=CheckBox(this).apply{text="Enable Adreno turbo profile (experimental)";setTextColor(silver);isChecked=false}
         turbo.setOnCheckedChangeListener{_,checked->turboEnabled=checked}
         root.addView(turbo)
         root.addView(TextView(this).apply{text="Turbo requests maximum Adreno clocks through libadrenotools. Kernel thermal limits remain active; battery use and heat may increase.";textSize=11f;setTextColor(silver);setPadding(0,dp(4),0,dp(10))})
         button("Patch APK with custom Vulkan bootstrap"){patch()}
         button("Remove SynZhui patch / restore APK"){unpatch()}
+        button("Install patched APK set"){installPatchedSet()}
         button("Back"){finish()}
         root.addView(TextView(this).apply{text="This patcher currently supports 64-bit Adreno Vulkan bundles using libadrenotools. It modifies the selected APK and re-signs it with the existing SynZhui/KaosGFX PKCS12 signing identity. The patched APK signature differs from the original. Back up app data and understand the target app's install/signature requirements before replacing it. Split-APK installation and non-Adreno injection are not included in this single-APK workflow.";textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
         setContentView(root)
@@ -92,6 +105,74 @@ class AppPatchActivity:ComponentActivity(){
             }
         }
     }
+
+    private fun copySplitFiles(uris:List<Uri>){
+        status.text="Copying split APK files…"
+        executor.execute{
+            val result=runCatching{
+                val dir=File(cacheDir,"synzhui_splits").apply{mkdirs();listFiles()?.forEach{it.delete()}}
+                uris.forEachIndexed{index,uri->
+                    val dest=File(dir,"split_"+index+".apk")
+                    contentResolver.openInputStream(uri)?.use{input->dest.outputStream().use{out->input.copyTo(out)}}?:error("Cannot read split APK")
+                    val header=ByteArray(4);val count=dest.inputStream().use{it.read(header)}
+                    require(count==4&&header.contentEquals(byteArrayOf(0x50,0x4b,0x03,0x04))){"A selected split is not an APK"}
+                }
+                dir.listFiles()?.sortedBy{it.name}.orEmpty()
+            }
+            runOnUiThread{if(result.isSuccess){splitFiles=result.getOrThrow().toMutableList();status.text="Selected "+splitFiles.size+" split APK file(s)."}else status.text="Split selection failed: "+(result.exceptionOrNull()?.message?:"unknown error")}
+        }
+    }
+    private fun saveBundle(uri:Uri){
+        val base=patchedFile?:return
+        executor.execute{
+            val result=runCatching{
+                contentResolver.openOutputStream(uri)?.use{out->ZipOutputStream(out).use{zip->
+                    fun add(name:String,file:File){zip.putNextEntry(ZipEntry(name));file.inputStream().use{it.copyTo(zip)};zip.closeEntry()}
+                    add("base.apk",base)
+                    patchedSplits.forEachIndexed{index,file->add("split_"+index+".apk",file)}
+                    add("INSTALL.txt","Install all APKs together as a single package session. Do not install split APKs individually.\n")
+                }}?:error("Cannot create bundle output")
+            }
+            runOnUiThread{status.text=if(result.isSuccess)"Patched base and split APK bundle exported." else "Bundle export failed: "+(result.exceptionOrNull()?.message?:"unknown error")}
+        }
+    }
+    private fun installPatchedSet(){
+        val base=patchedFile
+        if(base==null){status.text="Patch a base APK first.";return}
+        if(android.os.Build.VERSION.SDK_INT>=26&&!packageManager.canRequestPackageInstalls()){
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))
+            status.text="Allow SynZhui to install packages, then tap Install patched APK set again."
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Install patched app?")
+            .setMessage("The patch is signed with the SynZhui/KaosGFX key. If the original app is installed with a different signature, Android will reject the update. Back up its data first; you may need to uninstall the original before installing this patched package.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Continue"){_,_->performInstall(base)}.show()
+    }
+    private fun performInstall(base:File){
+        executor.execute{
+            val result=runCatching{
+                val installer=packageManager.packageInstaller
+                val params=PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                targetPackage?.let{params.setAppPackageName(it)}
+                val id=installer.createSession(params)
+                try{
+                    installer.openSession(id).use{session->
+                        val all=listOf(base)+patchedSplits
+                        all.forEachIndexed{index,file->
+                            val name=if(index==0)"base.apk" else "split_"+index+".apk"
+                            session.openWrite(name,0,file.length()).use{out->file.inputStream().use{it.copyTo(out)};session.fsync(out)}
+                        }
+                        val callback=Intent(this,PackageInstallResultReceiver::class.java).setAction("com.synzhui.PACKAGE_INSTALL_RESULT")
+                        val pending=PendingIntent.getBroadcast(this,id,callback,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+                        session.commit(pending.intentSender)
+                    }
+                    "Install session submitted to Android Package Installer."
+                }catch(t:Throwable){runCatching{installer.abandonSession(id)};throw t}
+            }
+            runOnUiThread{status.text=result.getOrElse{"Install failed: "+(it.message?:"unknown error")}}
+        }
+    }
+
     private fun savePatched(uri:Uri){
         val file=patchedFile?:return
         executor.execute{
