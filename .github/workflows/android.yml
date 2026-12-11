@@ -87,10 +87,14 @@ jobs:
           from pathlib import Path
           p = Path("app/src/main/java/com/synzhui/app/system/ExtrasActivity.kt")
           if p.exists():
+              s = p.read_text().replace("this@MainActivity", "this@ExtrasActivity")
+              p.write_text(s)
+          p = Path("app/src/main/java/dev/synzhui/driverpatch/ui/DriverPatchActivity.kt")
+          if p.exists():
               a = p.read_text().splitlines()
-              for n in (147, 198):
+              for n in (237, 242, 252, 255, 309, 314, 329, 334):
                   if len(a) >= n:
-                      print(f"EXTRAS_LINE_{n}: {a[n-1]}")
+                      print(f"DRIVER_LINE_{n}: {a[n-1]}")
           PY
           chmod +x ./gradlew
 
