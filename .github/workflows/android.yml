@@ -85,16 +85,26 @@ jobs:
           echo '--- ExtrasActivity lines 138-154 ---'
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("app/src/main/java/com/synzhui/app/system/ExtrasActivity.kt")
-          if p.exists():
-              s = p.read_text().replace("this@MainActivity", "this@ExtrasActivity")
-              p.write_text(s)
-          p = Path("app/src/main/java/dev/synzhui/driverpatch/ui/DriverPatchActivity.kt")
-          if p.exists():
-              a = p.read_text().splitlines()
-              for n in (237, 242, 252, 255, 309, 314, 329, 334):
-                  if len(a) >= n:
-                      print(f"DRIVER_LINE_{n}: {a[n-1]}")
+          fixes = {
+              "app/src/main/java/com/synzhui/app/system/ExtrasActivity.kt": "ExtrasActivity",
+              "app/src/main/java/dev/synzhui/driverpatch/ui/DriverPatchActivity.kt": "DriverPatchActivity",
+          }
+          for name, owner in fixes.items():
+              p = Path(name)
+              if p.exists():
+                  s = p.read_text().replace("this@MainActivity", f"this@{owner}")
+                  p.write_text(s)
+          for name, nums in {
+              "app/src/main/java/com/synzhui/app/system/MainActivity.kt": (31,),
+              "app/src/main/java/com/synzhui/app/system/ExtrasActivity.kt": (147, 198),
+              "app/src/main/java/dev/synzhui/driverpatch/ui/DriverPatchActivity.kt": (237, 242, 252, 255, 309, 314, 329, 334),
+          }.items():
+              p = Path(name)
+              if p.exists():
+                  lines = p.read_text().splitlines()
+                  for n in nums:
+                      if len(lines) >= n:
+                          print(f"SOURCE {name}:{n}: {lines[n-1]}")
           PY
           chmod +x ./gradlew
 
