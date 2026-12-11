@@ -284,11 +284,16 @@ class MainActivity : ComponentActivity() {
             "Shell scripts (not executed): ${report.scriptCount}"
         )
         note("SHA-256: ${report.archiveSha256}")
+        note("Installer type: ${report.installerType}")
+        if (report.riskWarnings.isNotEmpty()) {
+            section("Installer safety warnings")
+            report.riskWarnings.forEach { warning -> note("⚠ $warning") }
+        }
         note("GPU family: ${report.gpuFamily}\nGraphics API: ${report.graphicsApi}\nArchitectures: ${report.architectures.joinToString().ifBlank { "Not identified" }}")
         if (report.unsafePaths.isNotEmpty()) note("Security warning: ${report.unsafePaths.size} unsafe archive path(s). Do not extract or install this package.")
         if (report.duplicatePaths.isNotEmpty()) note("Warning: ${report.duplicatePaths.size} duplicate file path(s) detected.")
         if (report.oversizedEntries.isNotEmpty()) note("Safety limit exceeded: ${report.oversizedEntries.joinToString().take(1200)}")
-        note(if (report.isSafeToStage) {
+        note(if (report.isStructurallyValid) {
             "Archive structure passed basic path, duplicate and size checks. GPU/device compatibility and signature integrity still require separate validation."
         } else {
             "Archive is not safe to stage. No files were extracted or installed."

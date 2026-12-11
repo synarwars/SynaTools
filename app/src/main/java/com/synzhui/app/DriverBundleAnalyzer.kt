@@ -24,9 +24,11 @@ data class DriverBundleReport(
     val duplicatePaths: List<String>,
     val oversizedEntries: List<String>,
     val metadataPreview: List<Pair<String, String>>,
-    val entries: List<DriverBundleEntry>
+    val entries: List<DriverBundleEntry>,
+    val installerType: String = "Generic ZIP / ADPKG",
+    val riskWarnings: List<String> = emptyList()
 ) {
-    val isSafeToStage: Boolean
+    val isStructurallyValid: Boolean
         get() = unsafePaths.isEmpty() && duplicatePaths.isEmpty() && oversizedEntries.isEmpty()
 }
 
@@ -55,6 +57,44 @@ object DriverBundleAnalyzer {
                 val size = entry.size.coerceAtLeast(0L)
                 if (Long.MAX_VALUE - sum < size) Long.MAX_VALUE else sum + size
             }
+            val installerEntries = entries.filter {
+                val n = it.name.lowercase()
+                n.endsWith(".sh") || n.endsWith("update-binary") || n.endsWith("updater-script")
+            }.take(64)
+            val installerText = installerEntries.joinToString("\n") { entry ->
+                readEntryText(zip, entry, 64 * 1024)
+            }.lowercase()
+            val isRecoveryInstaller = names.any {
+                it.equals("META-INF/com/google/android/update-binary", true) ||
+                    it.equals("META-INF/com/google/android/updater-script", true)
+            }
+            val installerType = when {
+                isRecoveryInstaller -> "Recovery-flashable ZIP"
+                names.any { it.substringAfterLast('/').equals("module.prop", true) } -> "Magisk module ZIP"
+                else -> "Generic ZIP / ADPKG"
+            }
+            val riskWarnings = linkedSetOf<String>()
+            if (isRecoveryInstaller) {
+                riskWarnings += "Recovery installer detected. Do not run its update-binary from the Android app."
+            }
+            if (installerText.contains("mount -o rw,remount") && installerText.contains("/vendor")) {
+                riskWarnings += "Installer attempts to remount /vendor read-write."
+            }
+            if (installerText.contains("/vendor") &&
+                (installerText.contains("unzip") || installerText.contains("chmod") || installerText.contains("chcon"))
+            ) {
+                riskWarnings += "Installer script references direct writes or permission changes under /vendor."
+            }
+            if (installerText.contains("rm -rf") && installerText.contains("shader")) {
+                riskWarnings += "Installer contains recursive shader-cache deletion commands."
+            }
+            if (installerText.contains("files.so") && names.none { it.substringAfterLast('/').equals("files.so", true) }) {
+                riskWarnings += "Installer references files.so, but that file is missing from the archive."
+            }
+            if (installerText.contains("files.sh") && names.none { it.substringAfterLast('/').equals("files.sh", true) }) {
+                riskWarnings += "Installer references files.sh, but that file is missing from the archive."
+            }
+
             val oversizedWithTotal = oversized + if (totalBytes > MAX_TOTAL_BYTES) {
                 listOf("TOTAL_UNCOMPRESSED_SIZE_EXCEEDS_LIMIT")
             } else emptyList()
@@ -162,6 +202,8 @@ object DriverBundleAnalyzer {
                 duplicatePaths = duplicates,
                 oversizedEntries = oversizedWithTotal,
                 metadataPreview = metadata,
+                installerType = installerType,
+                riskWarnings = riskWarnings.toList(),
                 entries = entries.map { entry ->
                     DriverBundleEntry(
                         path = entry.name,
@@ -177,6 +219,21 @@ object DriverBundleAnalyzer {
                     )
                 }
             )
+        }
+    }
+
+    private fun readEntryText(zip: ZipFile, entry: java.util.zip.ZipEntry, maxBytes: Int): String {
+        return zip.getInputStream(entry).use { input ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(4096)
+            var remaining = maxBytes
+            while (remaining > 0) {
+                val count = input.read(buffer, 0, minOf(buffer.size, remaining))
+                if (count <= 0) break
+                out.write(buffer, 0, count)
+                remaining -= count
+            }
+            out.toString(Charsets.UTF_8.name())
         }
     }
 

@@ -20,7 +20,7 @@ The driver workspace is designed around complete driver packages rather than a s
 - **Universal** — inspect bundles for Adreno and non-Adreno GPU families.
 - **Whole-archive view** — enumerate .so, .json, metadata, firmware, XML, scripts, and other companion assets.
 - **Metadata review** — display meta.json / manifest.json previews where included.
-- **Safety checks** — bounded archive entry count and size, unsafe-path and duplicate detection, ELF ABI hints, SHA-256 integrity fingerprint, and read-only metadata inspection.
+- **Safety checks** — bounded archive entry count and size, unsafe-path and duplicate detection, ELF ABI hints, SHA-256 integrity fingerprint, recovery-installer detection, and read-only script-risk inspection. Installer scripts are never executed.
 - **ZIP / ADPKG selection** — select supported archive containers through Android's document picker.
 
 > Current implementation status: archive selection and inspection are implemented as the first functional layer. This is not yet a device driver injector. Installing or replacing graphics drivers requires a validated device-specific backend, correct partition and vendor layout handling, root/Shizuku integration, and a rollback path. The app does not claim that merely selecting an archive applies a driver.

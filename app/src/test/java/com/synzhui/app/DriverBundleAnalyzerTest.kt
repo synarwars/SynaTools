@@ -38,7 +38,33 @@ class DriverBundleAnalyzerTest {
             metadataPreview = emptyList(),
             entries = emptyList()
         )
-        assertFalse(report.isSafeToStage)
+        assertFalse(report.isStructurallyValid)
+    }
+
+    @Test
+    fun detectsRecoveryInstallerAndVendorWriteRiskWithoutExecutingIt() {
+        val file = File.createTempFile("synzhui-recovery-test", ".zip")
+        try {
+            ZipOutputStream(file.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("META-INF/com/google/android/update-binary"))
+                zip.write("#!/sbin/sh\nmount -o rw,remount /vendor\nunzip -o bundle.zip -d /vendor\nrm -rf /data/user_de/0/app/code_cache/shader\nsh files.so\n".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("files.sh"))
+                zip.write("chmod 644 /vendor/lib64/*.so\n".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("libvulkan_adreno.so"))
+                zip.write(byteArrayOf(1, 2, 3))
+                zip.closeEntry()
+            }
+            val report = DriverBundleAnalyzer.analyze(file)
+            assertEquals("Recovery-flashable ZIP", report.installerType)
+            assertTrue(report.riskWarnings.any { it.contains("/vendor") })
+            assertTrue(report.riskWarnings.any { it.contains("files.so") })
+            assertTrue(report.riskWarnings.any { it.contains("shader-cache") })
+            assertTrue(report.isStructurallyValid)
+        } finally {
+            file.delete()
+        }
     }
 
     @Test
@@ -68,7 +94,7 @@ class DriverBundleAnalyzerTest {
             assertEquals("Adreno / Turnip", report.gpuFamily)
             assertEquals("Vulkan + OpenGL ES / EGL", report.graphicsApi)
             assertTrue(report.architectures.contains("arm64-v8a (ELF)"))
-            assertTrue(report.isSafeToStage)
+            assertTrue(report.isStructurallyValid)
             assertEquals(3, report.fileCount)
             assertEquals(1, report.metadataPreview.size)
         } finally {
