@@ -89,6 +89,26 @@ object AppPatchEngine {
         }
     }
 
+    fun resignSplitApk(context:Context,inputSplit:File,outputSplit:File):String {
+        val module=ApkModule.loadApkFile(inputSplit)
+        val unsigned=File.createTempFile("synzhui_split_",".apk",context.cacheDir)
+        try {
+            val packageName=module.packageName ?: error("Split APK package name could not be read")
+            module.removeDir("META-INF")
+            val aligner=com.reandroid.archive.writer.ZipAligner.apkAligner()
+            aligner.setFileAlignment(Pattern.compile(".*\\.so$"),16384)
+            val writer=module.createApkFileWriter(unsigned)
+            writer.zipAligner=aligner
+            writer.write()
+            writer.close()
+            signApk(context,unsigned,outputSplit)
+            return packageName
+        } finally {
+            module.close()
+            unsigned.delete()
+        }
+    }
+
     fun unpatchAdrenoApk(context:Context,inputApk:File,outputApk:File):File {
         val module=ApkModule.loadApkFile(inputApk)
         val unsigned=File.createTempFile("synzhui_unpatch_",".apk",context.cacheDir)
