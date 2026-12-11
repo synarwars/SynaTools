@@ -1,20 +1,76 @@
-# SynZhui
-Standalone Android app project.
+# SYNZHUI
+### Android Graphics Toolkit · Driver Bundle Manager
+**created by [@synarwars](https://github.com/synarwars)**
 
-- App name: SynZhui
-- Launcher identity: SYNZ
-- Credit: created by @synarwars
-- Donation: https://saweria.co/synarwars
+[![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/10) [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/) [![Build](https://github.com/synarwars/SynaTools/actions/workflows/android.yml/badge.svg)](https://github.com/synarwars/SynaTools/actions/workflows/android.yml)
 
-## Current scope
-- Silver / black / lime interface with two horizontal home tiles.
-- Vulkan, OpenGL ES and Universal driver archive inspection.
-- ZIP / ADPKG inspector enumerates entries, native libraries and JSON metadata and displays meta.json.
-- XTRAS starter utilities for device, storage and memory.
-- GitHub Actions debug APK artifact.
+*A dark, minimal Android utility focused on graphics-driver bundles and device tools.*
 
-## Implementation boundary
-This is an initial standalone implementation, not a completed port of either reference app. Driver archive inspection is implemented; driver injection, APK patching, Shizuku/root workflows and the complete XTRAS feature set are not yet implemented. Injection requires tested device-specific routing and rollback. No third-party source trees or driver binaries are copied into this repository.
+---
+## Overview
+SynZhui is an Android 10 (API 29) and newer application foundation for managing and examining graphics-driver packages. Its interface uses a black, silver, and light-green palette, with two primary workspaces: **Driver Patch** and **XTRAS**.
 
-## Build
-Run the SynZhui Android APK workflow in Actions or execute gradle assembleDebug with Android SDK installed.
+The project is being developed as a clean, standalone implementation. The supplied reference archives are used to understand expected workflows and package formats; their source code is not copied into this repository.
+
+## Main workspaces
+### Driver Patch
+The driver workspace is designed around complete driver packages rather than a single Vulkan shared library.
+- **Vulkan** — inspect Vulkan driver packages and their native libraries.
+- **OpenGL ES** — inspect EGL, GLES, hardware abstraction, and supporting files.
+- **Universal** — inspect bundles for Adreno and non-Adreno GPU families.
+- **Whole-archive view** — enumerate .so, .json, metadata, firmware, XML, scripts, and other companion assets.
+- **Metadata review** — display meta.json where included.
+- **ZIP / ADPKG selection** — select supported archive containers through Android's document picker.
+
+> Current implementation status: archive selection and inspection are implemented as the first functional layer. This is not yet a device driver injector. Installing or replacing graphics drivers requires a validated device-specific backend, correct partition and vendor layout handling, root/Shizuku integration, and a rollback path. The app does not claim that merely selecting an archive applies a driver.
+
+### XTRAS
+The XTRAS workspace is the home for device utilities. The current baseline includes:
+- Android version, SDK, device and model information.
+- Available-memory and low-memory status.
+- A shortcut to Android storage settings.
+
+Additional system-level operations will only be marked complete after implementation and device testing. Android does not allow an ordinary application to arbitrarily clear another application's cache or flush system RAM.
+
+## Compatibility
+| Item | Baseline |
+|---|---|
+| Android version | Android 10+ |
+| Minimum SDK | API 29 |
+| Compile SDK | API 35 |
+| Language | Kotlin |
+| Build | Gradle + Android Gradle Plugin |
+| CPU / GPU support | Package inspection is architecture-agnostic; applying drivers is not yet implemented |
+| Permissions | Storage access through Android's system document picker |
+
+Compatibility of an individual driver package depends on its ABI, Android vendor implementation, GPU family, kernel/userspace interface, and package-specific requirements. Android 10+ support does not mean every driver bundle is compatible with every device.
+
+## Build APK
+1. Open the **Actions** tab.
+2. Select **SynZhui Android APK**.
+3. Choose **Run workflow**, or push a change to main.
+4. Wait for the build job to complete.
+5. Download the **SynZhui-debug** artifact from the completed run.
+
+A debug APK is for testing. It is not a release-signed production APK.
+
+## Roadmap
+- [x] Standalone Android application foundation
+- [x] Android 10+ minimum SDK target
+- [x] Dark silver / black / lime interface foundation
+- [x] Driver archive picker and whole-archive inventory
+- [x] Vulkan, OpenGL ES, and Universal inspection entry points
+- [x] Basic device and memory information
+- [x] GitHub Actions APK artifact workflow
+- [ ] Complete driver package validation per GPU family and ABI
+- [ ] Root / Shizuku execution layer with explicit permission handling
+- [ ] Device-specific driver deployment and rollback
+- [ ] Full XTRAS feature implementation
+- [ ] Release build, installation testing, and verified device matrix
+
+## Credits
+Created by **[@synarwars](https://github.com/synarwars)**.
+Support development: [Saweria](https://saweria.co/synarwars)
+
+## License
+The project license has not yet been selected. Until a license file is added, do not assume that this repository grants permission to redistribute or reuse its code.
