@@ -344,11 +344,11 @@ class PerformanceOverlayService:Service(){
         Thread{
             val result=runCatching{
                 val escaped=pkg.replace("'","'\\''")
-                val command="P='$escaped'; LAYER=\$(dumpsys SurfaceFlinger --list | grep -F \"\$P\" | head -n 1); if [ -z \"\$LAYER\" ]; then echo NA; else dumpsys SurfaceFlinger --latency \"\$LAYER\" | awk 'NR>1 && \\$1>0 { if (first==0) first=\\$1; last=\\$1; n++ } END { if(n>1 && last>first) printf \"%.0f\", (n-1)*1000000000/(last-first); else print \"NA\" }'; fi"
+                val command="P='$escaped'; LAYER=\$(dumpsys SurfaceFlinger --list | grep -F \"\$P\" | head -n 1); if [ -z \"\$LAYER\" ]; then echo NA; else dumpsys SurfaceFlinger --latency \"\$LAYER\" | awk 'NR>1 && $1>0 { if (first==0) first=$1; last=$1; n++ } END { if(n>1 && last>first) printf \"%.0f\", (n-1)*1000000000/(last-first); else print \"NA\" }'; fi"
                 if(Shizuku.pingBinder()&&Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED) ShizukuShell.run(this,command)
                 else Runtime.getRuntime().exec(arrayOf("su","-c",command)).let{p->val out=p.inputStream.bufferedReader().use{it.readText()};p.waitFor();out}
             }.getOrDefault("NA")
-            val fps=result.lineSequence().map{it.trim()}.firstOrNull{it.matches(Regex("[0-9]{1,3}"))}?: "—"
+            val fps=result.lineSequence().map{it.trim()}.lastOrNull{it.matches(Regex("[0-9]{1,3}"))}?: "—"
             fpsText="FPS $fps"
             fpsQuerying=false
         }.start()
