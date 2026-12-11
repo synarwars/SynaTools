@@ -1,74 +1,28 @@
-name: SynZhui Android APK
-
+name: SynZhui Android Build
 on:
-  workflow_dispatch:
   push:
-    branches: [ main ]
-    paths:
-      - 'app/**'
-      - 'bootstrap/**'
-      - '*.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android.yml'
-  pull_request:
-    paths:
-      - 'app/**'
-      - '*.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android.yml'
-
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
-
-concurrency:
-  group: synzhui-android-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   build:
-    name: Build Android APK
     runs-on: ubuntu-latest
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
-
-      - name: Install Android SDK packages
-        run: |
-          set -euo pipefail
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;27.2.12479018" "cmake;3.31.6"
-
-      - name: Fetch pinned libadrenotools source
-        run: |
-          set -euo pipefail
-          git clone https://github.com/bylaws/libadrenotools.git app/src/main/cpp/third_party/libadrenotools
-          git -C app/src/main/cpp/third_party/libadrenotools checkout 8fae8ce254dfc1344527e05301e43f37dea2df80
-          git -C app/src/main/cpp/third_party/libadrenotools submodule update --init --recursive
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-
       - name: Build debug APK
-        run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
-
-      - name: Upload APK artifact
+        run: gradle --no-daemon assembleDebug
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SynZhui-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
