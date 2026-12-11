@@ -23,6 +23,12 @@
         <activity android:name=".DriverCatalogActivity" android:exported="false" />
         <activity android:name=".AppPatchActivity" android:exported="false" />
         <receiver android:name=".PackageInstallResultReceiver" android:exported="false" />
+        <receiver android:name=".GameAutomationReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.synzhui.action.GAME_START" />
+                <action android:name="com.synzhui.action.GAME_STOP" />
+            </intent-filter>
+        </receiver>
         <service android:name=".PerformanceOverlayService" android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
