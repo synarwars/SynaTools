@@ -1,83 +1,36 @@
 package com.synzhui.app
-
-import android.app.Activity
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
 import android.net.Uri
-import android.os.Bundle
+import android.graphics.Color
 import android.view.Gravity
-import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
-import java.io.File
+import androidx.appcompat.app.AppCompatActivity
+import android.os.Bundle
 import java.util.zip.ZipFile
+import java.io.File
+import org.json.JSONObject
 
-class MainActivity : Activity() {
- private val bg=Color.rgb(15,17,19); private val panel=Color.rgb(34,37,40)
- private val silver=Color.rgb(205,211,216); private val green=Color.rgb(164,225,112)
- private lateinit var root:LinearLayout
- private var archive:Uri?=null; private var archiveName="No driver archive selected"
- private var archiveEntries=emptyList<String>()
- private val picker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-  if(uri!=null){contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);archive=uri;archiveName=queryName(uri);scanArchive(uri);showPage("Driver Patch")}
- }
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);showPage("Home")}
- private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
- private fun label(s:String,size:Float,color:Int=silver,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);if(bold)setTypeface(typeface,Typeface.BOLD);setPadding(dp(4),dp(5),dp(4),dp(5))}
- private fun column()=LinearLayout(this).apply{orientation=1;setPadding(dp(18),dp(14),dp(18),dp(18));setBackgroundColor(bg)}
- private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;setTextColor(Color.BLACK);setBackgroundColor(green);isAllCaps=false;setOnClickListener{action()}}
- private fun card(title:String,sub:String,action:()->Unit)=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(panel);addView(label(title,18f,silver,true));addView(label(sub,11f,Color.LTGRAY));setOnClickListener{action()}}
- private fun showPage(page:String){
-  root=column();val h=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
-  h.addView(label("SYN",28f,green,true),LinearLayout.LayoutParams(0,-2,1f));h.addView(label(page.uppercase(),11f,silver,true))
-  root.addView(h);root.addView(label("SynZhui",27f,silver,true));root.addView(label("created by @synarwars",12f,green));root.addView(label("────────────────────────────────",12f,Color.GRAY))
-  when(page){"Home"->home();"Driver Patch"->driverPage();"XTRAS"->extrasPage();"Vulkan","OpenGL ES","Universal"->driverTypePage(page)}
-  root.addView(View(this),LinearLayout.LayoutParams(1,0,1f))
+class MainActivity : AppCompatActivity() {
+ private val silver=Color.rgb(205,211,214); private val lime=Color.rgb(174,239,91); private val dark=Color.rgb(15,17,19)
+ private lateinit var body:LinearLayout
+ private val picker=registerForActivityResult(ActivityResultContracts.OpenDocument()){u->if(u!=null)inspectArchive(u)}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);showHome()}
+ private fun base():LinearLayout {
+  val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(dark);setPadding(22,24,22,18)}
+  val scroll=ScrollView(this);body=LinearLayout(this).apply{orientation=1};scroll.addView(body);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   val nav=LinearLayout(this).apply{gravity=Gravity.CENTER}
-  listOf("⌂" to "Home","◈" to "Driver Patch","✣" to "XTRAS").forEach{(ic,d)->nav.addView(TextView(this).apply{text=ic;textSize=23f;gravity=Gravity.CENTER;setTextColor(if(d==page)green else silver);setPadding(dp(22),dp(8),dp(22),dp(8));setOnClickListener{showPage(d)}})}
-  root.addView(nav);setContentView(root)
+  listOf("⌂","▣","✦","ⓘ").forEachIndexed{i,s->nav.addView(Button(this).apply{text=s;textSize=19f;setTextColor(if(i==0)lime else silver);setBackgroundColor(Color.TRANSPARENT);setOnClickListener{when(i){0->showHome();1->showDrivers();2->showExtras();else->showAbout()}}},LinearLayout.LayoutParams(0,52,1f))}
+  root.addView(nav);return root
  }
- private fun home(){
-  root.addView(label("GRAPHICS & SYSTEM TOOLKIT",11f,Color.GRAY,true));val row=LinearLayout(this).apply{orientation=0}
-  row.addView(card("Driver Patch","Vulkan • OpenGL ES • Universal"){showPage("Driver Patch")},LinearLayout.LayoutParams(0,dp(124),1f).apply{marginEnd=dp(6)})
-  row.addView(card("XTRAS","System utilities and tools"){showPage("XTRAS")},LinearLayout.LayoutParams(0,dp(124),1f).apply{marginStart=dp(6)})
-  root.addView(row);root.addView(label("SUPPORT DEVELOPMENT",11f,Color.GRAY,true))
-  root.addView(button("Donate  ↗"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://saweria.co/synarwars")))})
- }
- private fun driverPage(){
-  root.addView(label("Choose a graphics driver workflow.",14f))
-  root.addView(card("Vulkan Driver","Inspect and prepare Vulkan driver bundles"){showPage("Vulkan")})
-  root.addView(card("OpenGL ES Driver","Inspect EGL/GLES libraries and companion files"){showPage("OpenGL ES")})
-  root.addView(card("Universal Driver","Inspect vendor-neutral and non-Adreno packages"){showPage("Universal")})
-  root.addView(button("Select driver ZIP"){picker.launch(arrayOf("application/zip","application/octet-stream","*/*"))})
-  root.addView(label(archiveName,13f,green));root.addView(label("Archive entries detected: ${archiveEntries.size}",12f))
- }
- private fun driverTypePage(type:String){
-  root.addView(label("$type DRIVER WORKSPACE",12f,green,true));root.addView(label("Selected: $archiveName",13f))
-  root.addView(button("Choose ZIP archive"){picker.launch(arrayOf("application/zip","application/octet-stream","*/*"))})
-  root.addView(label("Bundle contents",15f,silver,true))
-  val items=archiveEntries.filter{n->val s=n.lowercase();when(type){"Vulkan"->s.endsWith(".so")||s.endsWith(".json")||s.contains("meta")||s.contains("vulkan");"OpenGL ES"->s.contains("egl")||s.contains("gles")||s.endsWith(".so")||s.endsWith(".json");else->s.endsWith(".so")||s.endsWith(".json")||s.contains("meta")||s.contains("firmware")||s.contains("etc/")}}
-  root.addView(label(if(items.isEmpty())"No archive entries yet. Select a ZIP to inspect all components." else items.take(80).joinToString("\n"),11f,Color.LTGRAY))
-  root.addView(button("Prepare complete bundle"){prepareBundle()})
-  root.addView(label("Preparation retains archive paths and companion metadata. Device-specific system placement is not guessed.",11f,Color.GRAY))
- }
- private fun extrasPage(){
-  root.addView(label("SYSTEM UTILITIES",12f,green,true))
-  root.addView(card("Flush RAM","Request page-cache, dentries and inode cache flush (root required)"){rootCommand("sync; echo 3 > /proc/sys/vm/drop_caches","Flush RAM")})
-  root.addView(card("Clear app cache","Open Android application settings"){startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_SETTINGS))})
-  root.addView(card("Root status","Check whether a root shell is available"){rootCommand("id","Root status")})
- }
- private fun rootCommand(cmd:String,title:String){Thread{val result=try{val p=ProcessBuilder("su","-c",cmd).redirectErrorStream(true).start();val out=p.inputStream.bufferedReader().use{it.readText()};"$out\nExit code: ${p.waitFor()}"}catch(e:Exception){e.message?:"Root unavailable"};runOnUiThread{AlertDialog.Builder(this).setTitle(title).setMessage(result).setPositiveButton("OK",null).show()}}.start()}
- private fun queryName(uri:Uri)=contentResolver.query(uri,null,null,null,null)?.use{c->val i=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0&&c.moveToFirst())c.getString(i)else"driver.zip"}?:"driver.zip"
- private fun scanArchive(uri:Uri){archiveEntries=try{val f=File(cacheDir,"scan_driver.zip");contentResolver.openInputStream(uri)?.use{input->f.outputStream().use(input::copyTo)};ZipFile(f).use{z->z.entries().asSequence().map{it.name}.toList()}}catch(e:Exception){Toast.makeText(this,"Cannot read ZIP: ${e.message}",Toast.LENGTH_LONG).show();emptyList()}}
- private fun prepareBundle(){
-  val uri=archive?:run{Toast.makeText(this,"Select a driver ZIP first",Toast.LENGTH_SHORT).show();return}
-  Thread{try{
-   val out=File(filesDir,"prepared/${System.currentTimeMillis()}").apply{mkdirs()};val zf=File(cacheDir,"selected_driver.zip")
-   contentResolver.openInputStream(uri)!!.use{input->zf.outputStream().use(input::copyTo)}
-   ZipFile(zf).use{z->val es=z.entries();while(es.hasMoreElements()){val e=es.nextElement();val target=File(out,e.name).canonicalFile;require(target.path.startsWith(out.canonicalPath+File.separator)||target==out);if(e.isDirectory)target.mkdirs()else{target.parentFile?.mkdirs();z.getInputStream(e).use{src->target.outputStream().use(src::copyTo)}}}}
-   runOnUiThread{AlertDialog.Builder(this).setTitle("Bundle prepared").setMessage("All archive entries extracted with relative paths to:\n${out.absolutePath}").setPositiveButton("OK",null).show()}
-  }catch(e:Exception){runOnUiThread{AlertDialog.Builder(this).setTitle("Preparation failed").setMessage(e.message).setPositiveButton("OK",null).show()}}}.start()
- }
+ private fun heading(s:String){body.addView(TextView(this).apply{text="SynZhui";textSize=32f;setTextColor(silver);setTypeface(null,1)});body.addView(TextView(this).apply{text="created by @synarwars";textSize=13f;setTextColor(lime)});if(s.isNotBlank())body.addView(TextView(this).apply{text=s;textSize=14f;setTextColor(silver);setPadding(0,18,0,16)})}
+ private fun note(s:String){body.addView(TextView(this).apply{text=s;textSize=13f;setTextColor(silver);setPadding(0,10,0,14)})}
+ private fun action(s:String,f:()->Unit){body.addView(Button(this).apply{text=s;setTextColor(dark);setBackgroundColor(lime);setOnClickListener{f()}},LinearLayout.LayoutParams(-1,-2))}
+ private fun card(t:String,d:String,f:()->Unit){val v=LinearLayout(this).apply{orientation=1;setPadding(18,20,18,20);setBackgroundColor(Color.rgb(34,37,40));setOnClickListener{f()}};v.addView(TextView(this).apply{text=t;textSize=20f;setTextColor(lime);setTypeface(null,1)});v.addView(TextView(this).apply{text=d;textSize=13f;setTextColor(silver);setPadding(0,8,0,0)});val p=LinearLayout.LayoutParams(-1,-2);p.bottomMargin=14;body.addView(v,p)}
+ private fun showHome(){setContentView(base());heading("Graphics tools & device utilities");val r=LinearLayout(this).apply{orientation=0};listOf("Driver Patch" to "Vulkan, OpenGL ES & universal bundles","XTRAS" to "Device tools and utilities").forEach{(t,d)->r.addView(TextView(this).apply{text="$t\n\n$d";textSize=16f;setTextColor(lime);gravity=Gravity.CENTER;setPadding(12,22,12,22);setBackgroundColor(Color.rgb(34,37,40));setOnClickListener{if(t=="Driver Patch")showDrivers()else showExtras()}},LinearLayout.LayoutParams(0,150,1f))};body.addView(r);action("Donate ↗"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://saweria.co/synarwars")))}}
+ private fun showDrivers(){setContentView(base());heading("DRIVER PATCH / Bundle manager");card("Vulkan Driver","Inspect complete driver archive."){choose()};card("OpenGL ES Driver","Inspect EGL, GLES, HAL and companion files."){choose()};card("Universal Driver","Inspect non-Adreno bundles and architecture metadata."){choose()};action("Select driver archive (.zip / .adpkg)"){choose()};note("This starter build inspects archives only. Device injection is not enabled until a tested device-specific backend exists.")}
+ private fun choose(){picker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
+ private fun inspectArchive(u:Uri){val f=File(cacheDir,"driver_bundle.zip");contentResolver.openInputStream(u)?.use{i->f.outputStream().use{i.copyTo(it)}};setContentView(base());heading("DRIVER BUNDLE INSPECTOR");try{ZipFile(f).use{z->val es=z.entries().toList();val so=es.count{it.name.endsWith(".so",true)};val js=es.count{it.name.endsWith(".json",true)};note("Entries: ${es.size}\nNative libraries: $so\nJSON metadata: $js");es.forEach{note((if(it.isDirectory)"DIR " else "FILE ")+it.name)};val m=es.firstOrNull{it.name.substringAfterLast('/').equals("meta.json",true)};if(m!=null){val raw=z.getInputStream(m).bufferedReader().use{it.readText()};note("META.JSON\n"+runCatching{JSONObject(raw).toString(2)}.getOrDefault(raw))}}}catch(e:Exception){note("Archive error: ${e.message}")};action("Choose another archive"){choose()}}
+ private fun showExtras(){setContentView(base());heading("XTRAS / Device utilities");card("System overview","Basic Android device information."){note("Android ${android.os.Build.VERSION.RELEASE}\nSDK ${android.os.Build.VERSION.SDK_INT}\nDevice ${android.os.Build.DEVICE}\nModel ${android.os.Build.MODEL}")};card("Storage","Open Android storage settings."){startActivity(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS))};card("Memory","Runtime memory information."){val m=android.app.ActivityManager.MemoryInfo();(getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(m);note("Available: ${m.availMem/1048576} MB\nLow memory: ${m.lowMemory}")}}
+ private fun showAbout(){setContentView(base());heading("ABOUT");note("SynZhui\ncreated by @synarwars\nLauncher: SYNZ\nSilver / Black / Lime");action("Donate"){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://saweria.co/synarwars")))}}
 }

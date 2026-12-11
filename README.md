@@ -1,25 +1,20 @@
 # SynZhui
-
-Standalone Android graphics and system utility project.
+Standalone Android app project.
 
 - App name: SynZhui
-- Launcher label: SynZ
-- Attribution: created by @synarwars
+- Launcher identity: SYNZ
+- Credit: created by @synarwars
 - Donation: https://saweria.co/synarwars
 
-## Independent implementation
-Reference archives inform expected workflows; their application source trees, branding assets, signing material and documentation are not copied into this repository.
+## Current scope
+- Silver / black / lime interface with two horizontal home tiles.
+- Vulkan, OpenGL ES and Universal driver archive inspection.
+- ZIP / ADPKG inspector enumerates entries, native libraries and JSON metadata and displays meta.json.
+- XTRAS starter utilities for device, storage and memory.
+- GitHub Actions debug APK artifact.
 
-Current foundation:
-- Silver/black UI with light-green accents.
-- Horizontal two-card home navigation: Driver Patch and XTRAS.
-- Vulkan, OpenGL ES and Universal driver workspaces.
-- ZIP inspection and complete safe extraction preserving companion .so, JSON, metadata and directory structure.
-- Root status and RAM cache flush utility.
-- Donation link.
+## Implementation boundary
+This is an initial standalone implementation, not a completed port of either reference app. Driver archive inspection is implemented; driver injection, APK patching, Shizuku/root workflows and the complete XTRAS feature set are not yet implemented. Injection requires tested device-specific routing and rollback. No third-party source trees or driver binaries are copied into this repository.
 
 ## Build
-Run gradle assembleDebug or use the Android APK workflow. The workflow uploads the debug APK as a build artifact.
-
-## Driver deployment
-Archive inspection and staging are implemented. Actual system deployment needs verified per-device ABI, vendor partition layout, driver namespace and Android GraphicsEnvironment compatibility. The app does not guess a destination for arbitrary binary bundles.
+Run the SynZhui Android APK workflow in Actions or execute gradle assembleDebug with Android SDK installed.

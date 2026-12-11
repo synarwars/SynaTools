@@ -1,8 +1,9 @@
-name: Android APK
+name: SynZhui Android APK
 on:
+  workflow_dispatch:
   push:
     branches: [ main ]
-  workflow_dispatch:
+    paths: [ 'app/**', '*.gradle.kts', 'gradle.properties', '.github/workflows/android.yml' ]
 permissions:
   contents: read
 jobs:
@@ -15,12 +16,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses >/dev/null
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: gradle/actions/setup-gradle@v4
+      - run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
         with:
           name: SynZhui-debug
           path: app/build/outputs/apk/debug/*.apk
