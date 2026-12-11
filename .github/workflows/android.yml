@@ -128,44 +128,66 @@ jobs:
                       if len(lines) >= n:
                           print(f"SOURCE {name}:{n}: {lines[n-1]}")
           PY
-          # Fix Android's PKCS12 MAC/provider incompatibility in the imported Ka0SGFX signer.
+          # Patch the imported signer deterministically; fail the build if any source
+          # still requests Android's platform PKCS12 provider.
           python3 - <<'PY'
           from pathlib import Path
           import re
+
           matches = []
           for p in Path('.').rglob('*.kt'):
-              if 'KeyStore.getInstance("PKCS12")' in p.read_text(errors='ignore'):
+              source = p.read_text(errors='ignore')
+              if 'KeyStore.getInstance("PKCS12")' in source:
                   matches.append(p)
-          if not matches:
-              raise SystemExit('PKCS12 signer source was not found; refusing to build an unpatched APK')
+          if len(matches) != 1:
+              raise SystemExit(f'Expected exactly one unpatched PKCS12 signer, found {len(matches)}: {matches}')
+
           modules = set()
           for p in matches:
               s = p.read_text()
-              s = s.replace('import java.security.KeyStore', 'import java.security.KeyStore\nimport java.security.Security\nimport org.bouncycastle.jce.provider.BouncyCastleProvider')
-              s = s.replace('            val ks = KeyStore.getInstance("PKCS12")', '''            // Android's bundled PKCS12 provider can fail while constructing the MAC
-            // for PKCS12Key. Use the bundled, current Bouncy Castle implementation.
-            val bcProvider = BouncyCastleProvider()
-            Security.removeProvider(bcProvider.name)
-            Security.insertProviderAt(bcProvider, 1)
-            val ks = KeyStore.getInstance("PKCS12", bcProvider)''')
+              if 'import java.security.KeyStore' not in s:
+                  raise SystemExit(f'KeyStore import missing in {p}')
+              if 'import java.security.Security' not in s:
+                  s = s.replace('import java.security.KeyStore', 'import java.security.KeyStore\\nimport java.security.Security', 1)
+              if 'import org.bouncycastle.jce.provider.BouncyCastleProvider' not in s:
+                  s = s.replace('import java.security.Security', 'import java.security.Security\\nimport org.bouncycastle.jce.provider.BouncyCastleProvider', 1)
+
+              pattern = r'(?m)^(\\s*)val ks = KeyStore\\.getInstance\\("PKCS12"\\)\\s*$'
+              def replace_keystore(m):
+                  indent = m.group(1)
+                  return (f'{indent}val bcProvider = BouncyCastleProvider()\\n'
+                          f'{indent}Security.removeProvider(bcProvider.name)\\n'
+                          f'{indent}Security.insertProviderAt(bcProvider, 1)\\n'
+                          f'{indent}val ks = KeyStore.getInstance("PKCS12", bcProvider)')
+              s, count = re.subn(pattern, replace_keystore, s)
+              if count != 1 or 'KeyStore.getInstance("PKCS12")' in s:
+                  raise SystemExit(f'PKCS12 provider patch did not apply exactly once in {p}: {count}')
+              if 'KeyStore.getInstance("PKCS12", bcProvider)' not in s:
+                  raise SystemExit(f'Explicit Bouncy Castle provider call missing in {p}')
               p.write_text(s)
+
               module = p.parent
               while module != module.parent and not (module / 'build.gradle.kts').exists():
                   module = module.parent
-              if (module / 'build.gradle.kts').exists():
-                  modules.add(module / 'build.gradle.kts')
-          if not modules:
-              raise SystemExit('Could not locate Gradle module for PKCS12 signer')
+              if not (module / 'build.gradle.kts').exists():
+                  raise SystemExit(f'Could not locate Gradle module for {p}')
+              modules.add(module / 'build.gradle.kts')
+
+          dep = 'implementation("org.bouncycastle:bcprov-jdk18on:1.80")'
           for gradle in modules:
               s = gradle.read_text()
-              dep = 'implementation("org.bouncycastle:bcprov-jdk18on:1.80")'
               if dep not in s:
                   if 'dependencies {' not in s:
                       raise SystemExit(f'No dependencies block in {gradle}')
-                  s = s.replace('dependencies {', 'dependencies {\n    ' + dep, 1)
+                  s = s.replace('dependencies {', 'dependencies {\\n    ' + dep, 1)
                   gradle.write_text(s)
-          print('Patched PKCS12 signer:', *map(str, matches), sep='\n')
-          print('Added Bouncy Castle dependency to:', *map(str, modules), sep='\n')
+              if dep not in gradle.read_text():
+                  raise SystemExit(f'Bouncy Castle dependency verification failed in {gradle}')
+
+          print('Verified explicit Bouncy Castle PKCS12 signer patch:')
+          for p in matches:
+              print(p.read_text())
+          print('Verified Bouncy Castle dependency in:', *map(str, modules), sep='\\n')
           PY
           chmod +x ./gradlew
 
