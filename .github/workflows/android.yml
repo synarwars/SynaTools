@@ -43,8 +43,11 @@ jobs:
       - name: Assemble standalone SynZhui project
         shell: bash
         run: |
+          cp README.md "$RUNNER_TEMP/synzhui-readme.md"
           base64 -d scripts/assemble-synzhui.py.gz.b64 | gzip -dc > "$RUNNER_TEMP/assemble-synzhui.py"
           python3 "$RUNNER_TEMP/assemble-synzhui.py" "$RUNNER_TEMP/c-source" "$RUNNER_TEMP/k-source" "$GITHUB_WORKSPACE"
+          cp "$RUNNER_TEMP/synzhui-readme.md" README.md
+          grep -rl 'KAOS_ROOT_DIR' driver-privileged --include='*.kt' | xargs -r sed -i 's/KAOS_ROOT_DIR/SYNZHUI_ROOT_DIR/g'
           chmod +x ./gradlew
 
       - name: Build full standalone APK
