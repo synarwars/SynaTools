@@ -38,6 +38,7 @@ jobs:
         run: |
           git clone --depth 1 --branch 22-2.1.1 --recurse-submodules https://github.com/catsmoker/catsmoker-app.git "$RUNNER_TEMP/c-source"
           git clone --depth 1 --recurse-submodules https://github.com/ulolol/Ka0SGFX.git "$RUNNER_TEMP/k-source"
+          git -C "$RUNNER_TEMP/k-source" checkout ab87e9567254bd1f35d28bada8ba30b50e655bd4
 
       - name: Assemble standalone SynZhui project
         shell: bash
