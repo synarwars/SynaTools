@@ -247,7 +247,7 @@ class MainActivity : ComponentActivity() {
         tile("OpenGL ES Driver package", "Inspect EGL, GLES, HAL, firmware and companion assets.") { chooseArchive() }
         tile("Universal Driver package", "Inspect Adreno and non-Adreno driver layouts; unsupported GPU injection is not attempted.") { chooseArchive() }
         button("Select driver bundle  (.zip / .adpkg)") { chooseArchive() }
-        note("Adreno Vulkan APK patching uses the embedded libadrenotools bootstrap. OpenGL ES selection uses Android ANGLE settings where available. Mali/PanVK and other non-Adreno bundles are currently inspectable but are not injected into apps or written to /vendor.")
+        note("Adreno Vulkan APK patching uses the embedded libadrenotools bootstrap. OpenGL ES selection uses Android ANGLE settings where available. Mali/PanVK and other arm64 Vulkan HAL bundles may be injected through the custom loader only when compatible with the device; this path has not yet been validated on every GPU. OpenGL ES packages are inspected, while ANGLE selection uses Android settings.")
     }
 
     private fun chooseArchive() {
