@@ -147,8 +147,24 @@ class AppPatchActivity:ComponentActivity(){
                 .sortedBy{packageManager.getApplicationLabel(it).toString().lowercase()}
         }.getOrDefault(emptyList())
         if(apps.isEmpty()){status.text="No launchable installed apps found.";return}
-        val labels=apps.map{packageManager.getApplicationLabel(it).toString()+" · "+it.packageName}.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Select installed target app").setItems(labels){_,which->copyInstalledApp(apps[which])}.setNegativeButton("Cancel",null).show()
+        val names=apps.map{packageManager.getApplicationLabel(it).toString()+" · "+it.packageName}
+        val filtered=names.toMutableList()
+        val adapter=ArrayAdapter(this,android.R.layout.simple_list_item_1,filtered)
+        val search=EditText(this).apply{hint="Search app name or package";singleLine=true;setTextColor(silver);setHintTextColor(Color.GRAY)}
+        val list=ListView(this).apply{this.adapter=adapter}
+        val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(search);addView(list,LinearLayout.LayoutParams(-1,dp(360)))}
+        val dialog=AlertDialog.Builder(this).setTitle("Select installed target app").setView(content).setNegativeButton("Cancel",null).create()
+        list.setOnItemClickListener{_,_,position,_->val selected=filtered[position];val index=names.indexOf(selected);if(index>=0)copyInstalledApp(apps[index]);dialog.dismiss()}
+        search.addTextChangedListener(object:android.text.TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){
+                val q=s?.toString()?.trim()?.lowercase().orEmpty()
+                filtered.clear();filtered.addAll(names.filter{it.lowercase().contains(q)})
+                adapter.notifyDataSetChanged()
+            }
+            override fun afterTextChanged(s:android.text.Editable?){}
+        })
+        dialog.show()
     }
     private fun copyInstalledApp(info:ApplicationInfo){
         status.text="Copying installed APK and split set…"
