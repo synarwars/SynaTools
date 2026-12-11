@@ -6,6 +6,7 @@ on:
     branches: [ main ]
     paths:
       - 'app/**'
+      - 'bootstrap/**'
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/android.yml'
@@ -47,7 +48,14 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;27.2.12479018" "cmake;3.31.6"
+
+      - name: Fetch pinned libadrenotools source
+        run: |
+          set -euo pipefail
+          git clone https://github.com/bylaws/libadrenotools.git app/src/main/cpp/third_party/libadrenotools
+          git -C app/src/main/cpp/third_party/libadrenotools checkout 8fae8ce254dfc1344527e05301e43f37dea2df80
+          git -C app/src/main/cpp/third_party/libadrenotools submodule update --init --recursive
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
