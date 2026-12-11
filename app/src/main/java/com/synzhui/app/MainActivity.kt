@@ -234,7 +234,7 @@ class MainActivity : ComponentActivity() {
     private fun showDrivers() {
         setContentView(page())
         brand("DRIVER PATCH  /  Complete bundle workspace")
-        tile("Patch target APK (Adreno Vulkan)", "Inject the custom Vulkan bootstrap into a selected base APK and export a re-signed patched APK.") {
+        tile("Patch Driver to App", "Search installed apps and drivers, apply Vulkan APK patching, or open per-app OpenGL ES controls.") {
             startActivity(Intent(this, AppPatchActivity::class.java))
         }
         tile("Online driver catalog", "Browse community driver releases and import ZIP / ADPKG packages into the private library.") {
