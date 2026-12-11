@@ -83,7 +83,15 @@ jobs:
               p.write_text(s)
           PY
           echo '--- ExtrasActivity lines 138-154 ---'
-          nl -ba app/src/main/java/com/synzhui/app/system/ExtrasActivity.kt | sed -n '138,154p' || true
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/synzhui/app/system/ExtrasActivity.kt")
+          if p.exists():
+              a = p.read_text().splitlines()
+              for n in (147, 198):
+                  if len(a) >= n:
+                      print(f"EXTRAS_LINE_{n}: {a[n-1]}")
+          PY
           chmod +x ./gradlew
 
       - name: Build full standalone APK
