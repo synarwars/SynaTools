@@ -241,10 +241,13 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(this, DriverCatalogActivity::class.java))
         }
         tile("Vulkan Driver", "Inspect Vulkan libraries, metadata and supporting files.") { chooseArchive() }
-        tile("OpenGL ES Driver", "Inspect EGL, GLES, HAL, firmware and companion assets.") { chooseArchive() }
-        tile("Universal Driver", "Inspect Adreno and non-Adreno driver package layouts.") { chooseArchive() }
+        tile("OpenGL ES / ANGLE per-app", "Select a target app and request Android ANGLE OpenGL ES rendering where supported.") {
+            startActivity(Intent(this, GamingToolsActivity::class.java))
+        }
+        tile("OpenGL ES Driver package", "Inspect EGL, GLES, HAL, firmware and companion assets.") { chooseArchive() }
+        tile("Universal Driver package", "Inspect Adreno and non-Adreno driver layouts; unsupported GPU injection is not attempted.") { chooseArchive() }
         button("Select driver bundle  (.zip / .adpkg)") { chooseArchive() }
-        note("The current build analyzes and stages package information only. It does not install or replace active system graphics drivers.")
+        note("Adreno Vulkan APK patching uses the embedded libadrenotools bootstrap. OpenGL ES selection uses Android ANGLE settings where available. Mali/PanVK and other non-Adreno bundles are currently inspectable but are not injected into apps or written to /vendor.")
     }
 
     private fun chooseArchive() {
@@ -260,7 +263,17 @@ class MainActivity : ComponentActivity() {
                 val file = File(cacheDir, "synzhui_driver_bundle.zip")
                 val input = contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("Android could not open the selected file.")
-                input.use { source -> file.outputStream().use { sink -> source.copyTo(sink) } }
+                input.use { source -> file.outputStream().use { sink ->
+                    val buffer = ByteArray(65536)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= 512L * 1024L * 1024L) { "Driver archive exceeds 512 MB" }
+                        sink.write(buffer, 0, count)
+                    }
+                } }
                 DriverBundleAnalyzer.analyze(file)
             }
             runOnUiThread {
