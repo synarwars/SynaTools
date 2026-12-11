@@ -141,7 +141,7 @@ jobs:
           modules = set()
           for p in matches:
               s = p.read_text()
-              s = s.replace('import java.security.KeyStore', 'import java.security.KeyStore\\nimport java.security.Security\\nimport org.bouncycastle.jce.provider.BouncyCastleProvider')
+              s = s.replace('import java.security.KeyStore', 'import java.security.KeyStore\nimport java.security.Security\nimport org.bouncycastle.jce.provider.BouncyCastleProvider')
               s = s.replace('            val ks = KeyStore.getInstance("PKCS12")', '''            // Android's bundled PKCS12 provider can fail while constructing the MAC
             // for PKCS12Key. Use the bundled, current Bouncy Castle implementation.
             val bcProvider = BouncyCastleProvider()
@@ -162,10 +162,10 @@ jobs:
               if dep not in s:
                   if 'dependencies {' not in s:
                       raise SystemExit(f'No dependencies block in {gradle}')
-                  s = s.replace('dependencies {', 'dependencies {\\n    ' + dep, 1)
+                  s = s.replace('dependencies {', 'dependencies {\n    ' + dep, 1)
                   gradle.write_text(s)
-          print('Patched PKCS12 signer:', *map(str, matches), sep='\\n')
-          print('Added Bouncy Castle dependency to:', *map(str, modules), sep='\\n')
+          print('Patched PKCS12 signer:', *map(str, matches), sep='\n')
+          print('Added Bouncy Castle dependency to:', *map(str, modules), sep='\n')
           PY
           chmod +x ./gradlew
 
@@ -194,8 +194,8 @@ jobs:
             echo "Testing APK: $APK"
             adb install -r "$APK"
             BADGING="$(aapt dump badging "$APK")"
-            PACKAGE="$(printf '%s\\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
-            ACTIVITY="$(printf '%s\\n' "$BADGING" | sed -n "s/^launchable-activity: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+            PACKAGE="$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+            ACTIVITY="$(printf '%s\n' "$BADGING" | sed -n "s/^launchable-activity: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
             test -n "$PACKAGE"
             test -n "$ACTIVITY"
             echo "Launching $PACKAGE/$ACTIVITY"
