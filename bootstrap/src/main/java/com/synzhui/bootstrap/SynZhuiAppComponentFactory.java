@@ -80,6 +80,8 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
                 name = info.metaData.getString(ORIGINAL_FACTORY_KEY);
             }
             if (name == null || name.trim().isEmpty()) return;
+            if (name.startsWith(".")) name = info.packageName + name;
+            else if (!name.contains(".")) name = info.packageName + "." + name;
             Class<?> type = Class.forName(name, true, SynZhuiAppComponentFactory.class.getClassLoader());
             originalFactory = (AppComponentFactory) type.getDeclaredConstructor().newInstance();
         } catch (Throwable t) {
