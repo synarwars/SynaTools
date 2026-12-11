@@ -226,7 +226,8 @@ class MainActivity : ComponentActivity() {
                 setTextColor(silver)
                 setPadding(0, dp(8), 0, 0)
             })
-            val params = LinearLayout.LayoutParams(0, dp(138), 1f)
+            val squareSide = (resources.displayMetrics.widthPixels - dp(40) - dp(16)) / 2
+            val params = LinearLayout.LayoutParams(0, squareSide, 1f)
             if (index == 0) params.marginEnd = dp(8) else params.marginStart = dp(8)
             row.addView(card, params)
         }
@@ -240,21 +241,19 @@ class MainActivity : ComponentActivity() {
 
     private fun showDrivers() {
         setContentView(page())
-        brand("DRIVER PATCH  /  Complete bundle workspace")
-        tile("Patch Driver to App", "Search installed apps and drivers, apply Vulkan APK patching, or open per-app OpenGL ES controls.") {
-            startActivity(Intent(this, AppPatchActivity::class.java))
+        brand("DRIVER PATCH")
+        tile("Vulkan Driver Patch", "Per-app Vulkan driver workflow, installed-app search, driver search, Root Zero-Patch and APK patch options.") {
+            startActivity(Intent(this, AppPatchActivity::class.java).putExtra("driver_mode", "VULKAN"))
         }
-        tile("Online driver catalog", "Browse community driver releases and import ZIP / ADPKG packages into the private library.") {
+        tile("OpenGL ES Driver Patch", "EGL, GLES, firmware and supporting driver bundle workflow with systemless installation and ANGLE selection.") {
+            startActivity(Intent(this, AppPatchActivity::class.java).putExtra("driver_mode", "OPENGL_ES"))
+        }
+        tile("Universal Driver Patch", "Driver workflow for non-Adreno GPU families, including compatible Vulkan and OpenGL ES bundles.") {
+            startActivity(Intent(this, AppPatchActivity::class.java).putExtra("driver_mode", "UNIVERSAL"))
+        }
+        tile("Driver Catalog", "Browse the community catalog, search releases manually and import a complete ZIP / ADPKG driver bundle.") {
             startActivity(Intent(this, DriverCatalogActivity::class.java))
         }
-        tile("Vulkan Driver", "Inspect Vulkan libraries, metadata and supporting files.") { chooseArchive() }
-        tile("OpenGL ES / ANGLE per-app", "Select a target app and request Android ANGLE OpenGL ES rendering where supported.") {
-            startActivity(Intent(this, GamingToolsActivity::class.java))
-        }
-        tile("OpenGL ES Driver package", "Inspect EGL, GLES, HAL, firmware and companion assets.") { chooseArchive() }
-        tile("Universal Driver package", "Inspect Adreno and non-Adreno driver layouts; unsupported GPU injection is not attempted.") { chooseArchive() }
-        button("Select driver bundle  (.zip / .adpkg)") { chooseArchive() }
-        note("Adreno Vulkan APK patching uses the embedded libadrenotools bootstrap. OpenGL ES selection uses Android ANGLE settings where available. Mali/PanVK and other arm64 Vulkan HAL bundles may be injected through the custom loader only when compatible with the device; this path has not yet been validated on every GPU. OpenGL ES packages are inspected, while ANGLE selection uses Android settings.")
     }
 
     private fun chooseArchive() {

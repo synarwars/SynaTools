@@ -29,6 +29,7 @@ class AppPatchActivity:ComponentActivity(){
     private var targetPackage:String?=null
     private var turboEnabled=false
     private var driverGpuFamily=""
+    private val driverMode:String by lazy { intent.getStringExtra("driver_mode")?.uppercase() ?: "VULKAN" }
     private var turboControl:CheckBox?=null
     private lateinit var status:TextView
     private val driverPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)copySelected(uri,true)}
@@ -49,31 +50,57 @@ class AppPatchActivity:ComponentActivity(){
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
     private fun render(){
+        val isVulkan = driverMode == "VULKAN"
+        val isOpenGl = driverMode == "OPENGL_ES"
+        val isUniversal = driverMode == "UNIVERSAL"
+        val showVulkan = isVulkan || isUniversal
+        val showOpenGl = isOpenGl || isUniversal
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(dark);setPadding(dp(18),dp(18),dp(18),dp(12))}
-        root.addView(TextView(this).apply{text="SynZhui / DRIVER PATCH";textSize=20f;typeface=Typeface.DEFAULT_BOLD;setTextColor(lime)})
-        status=TextView(this).apply{text="Select an Adreno Vulkan driver package and a target base APK.";textSize=12f;setTextColor(silver);setPadding(0,dp(12),0,dp(16))}
-        root.addView(status)
-        fun button(label:String,action:()->Unit){root.addView(TextView(this).apply{text=label;textSize=14f;gravity=android.view.Gravity.CENTER;setTextColor(dark);setBackgroundColor(lime);setPadding(dp(12),dp(14),dp(12),dp(14));isClickable=true;setOnClickListener{action()}},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})}
+        val scroll=ScrollView(this)
+        val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        content.addView(TextView(this).apply{
+            text=when(driverMode){"OPENGL_ES"->"SynZhui / OPENGL ES DRIVER";"UNIVERSAL"->"SynZhui / UNIVERSAL DRIVER";else->"SynZhui / VULKAN DRIVER"}
+            textSize=20f;typeface=Typeface.DEFAULT_BOLD;setTextColor(lime)
+        })
+        status=TextView(this).apply{
+            text=when(driverMode){"OPENGL_ES"->"Select an OpenGL ES bundle and target app.";"UNIVERSAL"->"Select a compatible non-Adreno driver bundle and target app.";else->"Select a Vulkan driver package and target app."}
+            textSize=12f;setTextColor(silver);setPadding(0,dp(12),0,dp(16))
+        }
+        content.addView(status)
+        fun button(label:String,action:()->Unit){content.addView(TextView(this).apply{text=label;textSize=14f;gravity=android.view.Gravity.CENTER;setTextColor(dark);setBackgroundColor(lime);setPadding(dp(12),dp(14),dp(12),dp(14));isClickable=true;isFocusable=true;setOnClickListener{action()}},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})}
         button("1. Choose installed app / game (search)"){showInstalledApps()}
         button("2. Choose driver from library (search)"){showStoredDrivers()}
-        button("Import driver bundle (.zip / .adpkg)"){driverPicker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
-        button("Select target base APK manually"){apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
-        button("Select split APKs (optional)"){splitPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
-        val turbo=CheckBox(this).apply{text="Enable Adreno turbo profile (experimental)";setTextColor(silver);isChecked=false;isEnabled=false}
-        turboControl=turbo
-        turbo.setOnCheckedChangeListener{_,checked->turboEnabled=checked}
-        root.addView(turbo)
-        root.addView(TextView(this).apply{text="Turbo requests maximum Adreno clocks through libadrenotools. Kernel thermal limits remain active; battery use and heat may increase.";textSize=11f;setTextColor(silver);setPadding(0,dp(4),0,dp(10))})
-        button("Apply Vulkan driver per app (Root Zero-Patch)"){applyRootZeroPatch()}
-        button("Restore stock Vulkan driver for selected app"){restoreRootZeroPatch()}
-        button("Apply Vulkan driver to selected app (Shizuku / APK patch)"){patch()}
-        button("Install OpenGL ES driver bundle (Root systemless overlay)"){applyOpenGlModule()}
-        button("Remove OpenGL ES module / restore stock"){restoreOpenGlModule()}
-        button("Configure OpenGL ES per app (ANGLE runtime)"){openAngleForSelectedApp()}
-        button("Remove SynZhui patch / restore APK"){unpatch()}
-        button("Install patched APK set"){installPatchedSet()}
+        button("Import complete driver bundle (.zip / .adpkg)"){driverPicker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
+        if(showVulkan){
+            button("Select target base APK manually"){apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
+            button("Select split APKs (optional)"){splitPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
+            if(isVulkan){
+                val turbo=CheckBox(this).apply{text="Enable Adreno turbo profile (experimental)";setTextColor(silver);isChecked=false;isEnabled=false}
+                turboControl=turbo
+                turbo.setOnCheckedChangeListener{_,checked->turboEnabled=checked}
+                content.addView(turbo)
+                content.addView(TextView(this).apply{text="Turbo requests Adreno clock policy through the custom loader. Kernel thermal limits remain active.";textSize=11f;setTextColor(silver);setPadding(0,dp(4),0,dp(10))})
+                button("Apply Vulkan driver to selected app (Shizuku / APK patch)"){patch()}
+                button("Remove SynZhui patch / restore APK"){unpatch()}
+                button("Install patched APK set"){installPatchedSet()}
+            }
+            button("Apply Vulkan driver per app (Root Zero-Patch)"){applyRootZeroPatch()}
+            button("Restore stock Vulkan driver for selected app"){restoreRootZeroPatch()}
+        }
+        if(showOpenGl){
+            button("Install complete OpenGL ES bundle (Root systemless overlay)"){applyOpenGlModule()}
+            button("Remove OpenGL ES module / restore stock"){restoreOpenGlModule()}
+            button("Configure OpenGL ES per app (ANGLE runtime)"){openAngleForSelectedApp()}
+        }
         button("Back"){finish()}
-        root.addView(TextView(this).apply{text="This experimental custom Vulkan loader supports arm64 Android HAL driver bundles where the driver is compatible with libadrenotools. Device compatibility is not guaranteed. Adreno turbo is limited to Adreno. The APK is re-signed with the existing SynZhui PKCS12 signing identity; back up app data and check signature requirements before replacing an installed app. Split APKs can be re-signed and installed together.";textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
+        val explanation=when(driverMode){
+            "OPENGL_ES"->"OpenGL ES uses the complete EGL/GLES and supporting asset bundle for a systemless vendor overlay. ANGLE selection is a separate Android runtime option."
+            "UNIVERSAL"->"Universal mode is intended for non-Adreno GPU families. Vulkan Root Zero-Patch and OpenGL ES systemless overlay depend on the exact vendor layout and driver ABI. Adreno-only turbo and APK-loader patching are not shown here."
+            else->"Vulkan mode provides the Root Zero-Patch workflow and the custom APK patch workflow. The custom APK loader is limited to compatible arm64 driver packages and target apps."
+        }
+        content.addView(TextView(this).apply{text=explanation;textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
+        scroll.addView(content)
+        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
     }
     private fun copySelected(uri:Uri,isDriver:Boolean){
@@ -85,7 +112,7 @@ class AppPatchActivity:ComponentActivity(){
                     val buffer=ByteArray(65536);var total=0L;val limit=if(isDriver)512L*1024*1024 else 2L*1024*1024*1024
                     while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=limit){"Selected file exceeds the allowed size"};out.write(buffer,0,n)}
                 }}?:error("Unable to open selected document")
-                if(isDriver){val report=DriverBundleAnalyzer.analyze(target);require(report.isStructurallyValid){"Driver archive failed safety checks"};require(report.installerType!="Recovery-flashable ZIP"){"Recovery installers cannot be injected into an app"};require(report.graphicsApi.contains("Vulkan",true)||report.graphicsApi.contains("OpenGL",true)){"No Vulkan or OpenGL ES driver was detected"};require(report.architectures.isEmpty()||report.architectures.any{it.contains("arm64-v8a")}){"Driver package has no arm64-v8a library"};driverGpuFamily=report.gpuFamily}
+                if(isDriver){val report=DriverBundleAnalyzer.analyze(target);require(report.isStructurallyValid){"Driver archive failed safety checks"};require(report.installerType!="Recovery-flashable ZIP"){"Recovery installers cannot be injected into an app"};require(when(driverMode){"VULKAN"->report.graphicsApi.contains("Vulkan",true);"OPENGL_ES"->report.graphicsApi.contains("OpenGL",true);else->report.graphicsApi.contains("Vulkan",true)||report.graphicsApi.contains("OpenGL",true)}){"Selected bundle does not match the active driver mode"};require(report.architectures.isEmpty()||report.architectures.any{it.contains("arm64-v8a")||((driverMode=="OPENGL_ES"||driverMode=="UNIVERSAL")&&it.contains("armeabi-v7a"))}){"Driver package has no supported ARM library"};driverGpuFamily=report.gpuFamily}
                 else require(target.inputStream().use{input->val h=ByteArray(4);input.read(h)==4&&h.contentEquals(byteArrayOf(0x50,0x4b,0x03,0x04))}){"Selected file is not a ZIP-based APK"}
                 target
             }
