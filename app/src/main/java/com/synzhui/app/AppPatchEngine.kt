@@ -29,7 +29,7 @@ object AppPatchEngine {
     private const val SIGNING_PASSWORD="kaosgfx"
     private val nativeNames=listOf("libsynzhui_bridge.so","libmain_hook.so","libhook_impl.so","libfile_redirect_hook.so","libgsl_alloc_hook.so")
 
-    fun patchAdrenoApk(context:Context,apkFile:File,driverZip:File,output:File):AppPatchSummary {
+    fun patchAdrenoApk(context:Context,apkFile:File,driverZip:File,output:File,turbo:Boolean=false):AppPatchSummary {
         require(Build.SUPPORTED_ABIS.contains("arm64-v8a")){"This patcher currently requires arm64-v8a"}
         val report=DriverBundleAnalyzer.analyze(driverZip)
         require(report.isStructurallyValid){"Driver bundle failed archive safety checks"}
@@ -53,6 +53,8 @@ object AppPatchEngine {
             packageModule.add(ByteInputSource(bootstrap,dexName))
             packageModule.removeInputSource("assets/synzhui_driver.zip")
             packageModule.add(ByteInputSource(driverZip.readBytes(),"assets/synzhui_driver.zip"))
+            packageModule.removeInputSource("assets/synzhui_turbo.flag")
+            if(turbo) packageModule.add(ByteInputSource(byteArrayOf(1),"assets/synzhui_turbo.flag"))
             val injected=mutableListOf<String>()
             for(name in nativeNames){
                 val lib=File(context.applicationInfo.nativeLibraryDir,name)
