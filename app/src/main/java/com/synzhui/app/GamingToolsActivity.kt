@@ -173,7 +173,7 @@ class GamingToolsActivity : ComponentActivity() {
         addButton("Set available governor (Root / Shizuku)"){
             val e=EditText(this).apply{hint="schedutil / performance"}
             AlertDialog.Builder(this).setTitle("Governor name").setView(e).setNegativeButton("Cancel",null)
-                .setPositiveButton("Apply"){_,_->val gov=e.text.toString().trim();if(gov.matches(Regex("^[A-Za-z0-9_-]{2,32}$")))runPrivileged("for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_available_governors; do grep -qw '$gov' \"$f\" || continue; echo '$gov' > \"$(dirname \"$f\")/scaling_governor\"; done")else toast("Invalid governor")}.show()
+                .setPositiveButton("Apply"){_,_->val gov=e.text.toString().trim();if(gov.matches(Regex("^[A-Za-z0-9_-]{2,32}$")))runPrivileged("for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_available_governors; do grep -qw '$gov' \"\$f\" || continue; echo '$gov' > \"$(dirname \"\$f\")/scaling_governor\"; done")else toast("Invalid governor")}.show()
         }
         addNote("Governor support varies by kernel. Thermal safeguards remain controlled by the device kernel.")
     }
