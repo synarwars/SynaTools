@@ -15,7 +15,7 @@ object ShizukuShell {
         val lock = Object()
         var result: String? = null
         var failure: Throwable? = null
-        var connection: ServiceConnection? = null
+        lateinit var connection: ServiceConnection
         connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                 Thread {
