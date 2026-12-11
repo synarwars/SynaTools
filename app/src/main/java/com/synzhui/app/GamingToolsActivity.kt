@@ -221,8 +221,8 @@ class GamingToolsActivity : ComponentActivity() {
     private fun toggleOverlay(service:Class<out Service>){
         if(!Settings.canDrawOverlays(this)){startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")));toast("Grant overlay permission and tap again");return}
         val intent=Intent(this,service)
-        if(service==PerformanceOverlayService::class.java){if(PerformanceOverlayService.running)stopService(intent)else startService(intent)}
-        else{if(CrosshairOverlayService.running)stopService(intent)else startService(intent)}
+        if(service==PerformanceOverlayService::class.java){if(PerformanceOverlayService.running)stopService(intent)else if(Build.VERSION.SDK_INT>=26)startForegroundService(intent) else startService(intent)}
+        else{if(CrosshairOverlayService.running)stopService(intent)else if(Build.VERSION.SDK_INT>=26)startForegroundService(intent) else startService(intent)}
         toast("Overlay toggle requested")
     }
     private var moduleProps=linkedMapOf<String,String>()
@@ -312,6 +312,11 @@ class CrosshairOverlayService:Service(){
     override fun onBind(i:Intent?)=null
     override fun onCreate(){
         super.onCreate();running=true
+        if(Build.VERSION.SDK_INT>=26){
+            val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(NotificationChannel("synzhui_crosshair","SynZhui crosshair",NotificationManager.IMPORTANCE_LOW))
+            startForeground(1202,Notification.Builder(this,"synzhui_crosshair").setSmallIcon(android.R.drawable.ic_menu_compass).setContentTitle("SynZhui crosshair active").build())
+        }
         if(!Settings.canDrawOverlays(this)){stopSelf();return}
         cross=object:View(this){
             private val paint=android.graphics.Paint(3).apply{color=Color.rgb(174,239,91);strokeWidth=2f;style=android.graphics.Paint.Style.STROKE}
