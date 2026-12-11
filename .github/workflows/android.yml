@@ -41,6 +41,8 @@ jobs:
           git -C "$RUNNER_TEMP/k-source" checkout ab87e9567254bd1f35d28bada8ba30b50e655bd4
           git clone https://github.com/bylaws/libadrenotools.git "$RUNNER_TEMP/libadrenotools"
           git -C "$RUNNER_TEMP/libadrenotools" checkout 8fae8ce254dfc1344527e05301e43f37dea2df80
+          git clone https://github.com/bylaws/liblinkernsbypass.git "$RUNNER_TEMP/libadrenotools/lib/linkernsbypass"
+          git -C "$RUNNER_TEMP/libadrenotools/lib/linkernsbypass" checkout aa3975893d83ef1bc84c321ec60c65fbf1287887
 
       - name: Assemble standalone SynZhui project
         shell: bash
