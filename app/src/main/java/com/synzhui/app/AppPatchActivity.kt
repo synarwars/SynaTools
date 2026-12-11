@@ -67,6 +67,8 @@ class AppPatchActivity:ComponentActivity(){
         button("Apply Vulkan driver per app (Root Zero-Patch)"){applyRootZeroPatch()}
         button("Restore stock Vulkan driver for selected app"){restoreRootZeroPatch()}
         button("Apply Vulkan driver to selected app (Shizuku / APK patch)"){patch()}
+        button("Install OpenGL ES driver bundle (Root systemless overlay)"){applyOpenGlModule()}
+        button("Remove OpenGL ES module / restore stock"){restoreOpenGlModule()}
         button("Configure OpenGL ES per app (ANGLE runtime)"){openAngleForSelectedApp()}
         button("Remove SynZhui patch / restore APK"){unpatch()}
         button("Install patched APK set"){installPatchedSet()}
@@ -83,7 +85,7 @@ class AppPatchActivity:ComponentActivity(){
                     val buffer=ByteArray(65536);var total=0L;val limit=if(isDriver)512L*1024*1024 else 2L*1024*1024*1024
                     while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=limit){"Selected file exceeds the allowed size"};out.write(buffer,0,n)}
                 }}?:error("Unable to open selected document")
-                if(isDriver){val report=DriverBundleAnalyzer.analyze(target);require(report.isStructurallyValid){"Driver archive failed safety checks"};require(report.installerType!="Recovery-flashable ZIP"){"Recovery installers cannot be injected into an app"};require(report.graphicsApi.contains("Vulkan",true)){"No Vulkan driver was detected"};require(report.architectures.isEmpty()||report.architectures.any{it.contains("arm64-v8a")}){"Driver package has no arm64-v8a library"};driverGpuFamily=report.gpuFamily}
+                if(isDriver){val report=DriverBundleAnalyzer.analyze(target);require(report.isStructurallyValid){"Driver archive failed safety checks"};require(report.installerType!="Recovery-flashable ZIP"){"Recovery installers cannot be injected into an app"};require(report.graphicsApi.contains("Vulkan",true)||report.graphicsApi.contains("OpenGL",true)){"No Vulkan or OpenGL ES driver was detected"};require(report.architectures.isEmpty()||report.architectures.any{it.contains("arm64-v8a")}){"Driver package has no arm64-v8a library"};driverGpuFamily=report.gpuFamily}
                 else require(target.inputStream().use{input->val h=ByteArray(4);input.read(h)==4&&h.contentEquals(byteArrayOf(0x50,0x4b,0x03,0x04))}){"Selected file is not a ZIP-based APK"}
                 target
             }
@@ -172,11 +174,37 @@ class AppPatchActivity:ComponentActivity(){
             val result=runCatching{DriverBundleAnalyzer.analyze(file).also{report->
                 require(report.isStructurallyValid){"Driver archive failed safety checks"}
                 require(report.installerType!="Recovery-flashable ZIP"){"Recovery-flashable ZIP cannot be injected into an APK"}
-                require(report.graphicsApi.contains("Vulkan",true)){"This APK patch route requires a Vulkan driver bundle"}
+                require(report.graphicsApi.contains("Vulkan",true)||report.graphicsApi.contains("OpenGL",true)){"This package contains neither Vulkan nor OpenGL ES files"}
                 require(report.architectures.isEmpty()||report.architectures.any{it.contains("arm64-v8a")}){"Driver bundle has no arm64-v8a library"}
             }}
             runOnUiThread{if(result.isSuccess){driverFile=file;driverGpuFamily=result.getOrThrow().gpuFamily;turboControl?.isEnabled=driverGpuFamily.contains("Adreno",true);if(!driverGpuFamily.contains("Adreno",true)){turboEnabled=false;turboControl?.isChecked=false};status.text="Driver selected: ${file.name} · $driverGpuFamily"}else status.text="Driver selection failed: ${result.exceptionOrNull()?.message}"}
         }
+    }
+    private fun applyOpenGlModule(){
+        val driver=driverFile
+        if(driver==null){status.text="Choose an OpenGL ES driver bundle first.";return}
+        status.text="Preparing systemless OpenGL ES driver module…"
+        executor.execute{
+            val result=runCatching{RootOpenGlModuleEngine.apply(this,driver)}
+            runOnUiThread{
+                if(result.isSuccess){
+                    val value=result.getOrThrow()
+                    status.text="OpenGL ES module staged: ${value.fileCount} files. Reboot required. This vendor overlay is device-wide; use ANGLE for per-app routing."
+                    AlertDialog.Builder(this).setTitle("OpenGL ES module staged")
+                        .setMessage("Module: ${value.moduleId}\nFiles: ${value.fileCount}\n\nReboot to activate. This installs the supplied vendor EGL/GLES files systemlessly for the device, not just one app. ANGLE remains the per-app GLES selection option.")
+                        .setPositiveButton("OK",null).show()
+                }else status.text="OpenGL ES module failed: ${result.exceptionOrNull()?.message}"
+            }
+        }
+    }
+    private fun restoreOpenGlModule(){
+        AlertDialog.Builder(this).setTitle("Restore stock OpenGL ES driver?")
+            .setMessage("Remove SynZhui's systemless OpenGL ES overlay. Reboot to return to stock vendor files.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->
+                executor.execute{val result=runCatching{RootOpenGlModuleEngine.restore()};runOnUiThread{
+                    status.text=if(result.isSuccess)"OpenGL ES module removed. Reboot to restore stock vendor graphics." else "Removal failed: ${result.exceptionOrNull()?.message}"
+                }}
+            }.show()
     }
     private fun applyRootZeroPatch(){
         val pkg=targetPackage
