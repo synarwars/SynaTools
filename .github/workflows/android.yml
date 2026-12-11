@@ -187,7 +187,7 @@ jobs:
           if init_call not in activity:
               if activity.count(marker) != 1:
                   raise SystemExit(f"Could not identify onCreate in {activity_file}")
-              activity = activity.replace(marker, marker + "; try { " + init_call + " } catch (error: Throwable) { android.util.Log.e(\\\"SynZhui\\\", \\\"Driver Patch initialization failed\\\", error); android.widget.Toast.makeText(this, \\\"Driver Patch could not initialize. Home and XTRAS remain available.\\\", android.widget.Toast.LENGTH_LONG).show(); finish(); return }", 1)
+              activity = activity.replace(marker, marker + '\n        try { ' + init_call + ' } catch (error: Throwable) { android.util.Log.e("SynZhui", "Driver Patch initialization failed", error); android.widget.Toast.makeText(this, "Driver Patch could not initialize. Home and XTRAS remain available.", android.widget.Toast.LENGTH_LONG).show(); finish(); return }', 1)
               activity_file.write_text(activity)
           if init_call not in activity_file.read_text():
               raise SystemExit("Lazy Driver Patch initialization was not inserted")
@@ -201,7 +201,7 @@ jobs:
       - name: Print generated Kotlin sources for compiler repair
         shell: bash
         run: |
-          for f in app/src/main/java/com/synzhui/app/system/ExtrasActivity.kt app/src/main/java/com/synzhui/app/system/MainActivity.kt app/src/main/java/dev/synzhui/driverpatch/ui/DriverPatchActivity.kt; do
+          for f in app/src/main/java/com/synzhui/app/system/SynZhuiApp.kt app/src/main/java/com/synzhui/app/system/ExtrasActivity.kt app/src/main/java/com/synzhui/app/system/MainActivity.kt app/src/main/java/dev/synzhui/driverpatch/ui/DriverPatchActivity.kt; do
             if [ -f "$f" ]; then echo "===== $f ====="; nl -ba "$f" | sed -n '1,380p'; fi
           done
 
