@@ -54,16 +54,18 @@ class AppPatchActivity:ComponentActivity(){
         status=TextView(this).apply{text="Select an Adreno Vulkan driver package and a target base APK.";textSize=12f;setTextColor(silver);setPadding(0,dp(12),0,dp(16))}
         root.addView(status)
         fun button(label:String,action:()->Unit){root.addView(TextView(this).apply{text=label;textSize=14f;gravity=android.view.Gravity.CENTER;setTextColor(dark);setBackgroundColor(lime);setPadding(dp(12),dp(14),dp(12),dp(14));isClickable=true;setOnClickListener{action()}},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})}
-        button("Select driver bundle (.zip / .adpkg)"){driverPicker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
-        button("Select target base APK"){apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
-        button("Choose installed app and auto-load APK splits"){showInstalledApps()}
+        button("1. Choose installed app / game (search)"){showInstalledApps()}
+        button("2. Choose driver from library (search)"){showStoredDrivers()}
+        button("Import driver bundle (.zip / .adpkg)"){driverPicker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
+        button("Select target base APK manually"){apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
         button("Select split APKs (optional)"){splitPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
         val turbo=CheckBox(this).apply{text="Enable Adreno turbo profile (experimental)";setTextColor(silver);isChecked=false;isEnabled=false}
         turboControl=turbo
         turbo.setOnCheckedChangeListener{_,checked->turboEnabled=checked}
         root.addView(turbo)
         root.addView(TextView(this).apply{text="Turbo requests maximum Adreno clocks through libadrenotools. Kernel thermal limits remain active; battery use and heat may increase.";textSize=11f;setTextColor(silver);setPadding(0,dp(4),0,dp(10))})
-        button("Patch APK with custom Vulkan bootstrap"){patch()}
+        button("Apply Vulkan driver to selected app (APK patch)"){patch()}
+        button("Configure OpenGL ES for selected app (ANGLE)"){openAngleForSelectedApp()}
         button("Remove SynZhui patch / restore APK"){unpatch()}
         button("Install patched APK set"){installPatchedSet()}
         button("Back"){finish()}
@@ -140,6 +142,45 @@ class AppPatchActivity:ComponentActivity(){
         }
     }
 
+    private fun showStoredDrivers(){
+        val dir=File(filesDir,"drivers")
+        val files=dir.listFiles()?.filter{it.isFile&&(it.name.endsWith(".zip",true)||it.name.endsWith(".adpkg",true))}?.sortedBy{it.name}.orEmpty()
+        if(files.isEmpty()){status.text="Driver library is empty. Import a ZIP / ADPKG or download one from Driver Catalog.";return}
+        val filtered=files.toMutableList()
+        val adapter=ArrayAdapter(this,android.R.layout.simple_list_item_1,filtered.map{it.name}.toMutableList())
+        val search=EditText(this).apply{hint="Search driver name";isSingleLine=true;setTextColor(silver);setHintTextColor(Color.GRAY)}
+        val list=ListView(this).apply{this.adapter=adapter}
+        val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),0);addView(search);addView(list,LinearLayout.LayoutParams(-1,dp(360)))}
+        val dialog=AlertDialog.Builder(this).setTitle("Select driver package").setView(content).setNegativeButton("Cancel",null).create()
+        list.setOnItemClickListener{_,_,position,_->val file=filtered[position];dialog.dismiss();selectDriverFile(file)}
+        search.addTextChangedListener(object:android.text.TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){
+                val q=s?.toString()?.trim()?.lowercase().orEmpty()
+                filtered.clear();filtered.addAll(files.filter{it.name.lowercase().contains(q)})
+                adapter.clear();adapter.addAll(filtered.map{it.name});adapter.notifyDataSetChanged()
+            }
+            override fun afterTextChanged(s:android.text.Editable?){}
+        })
+        dialog.show()
+    }
+    private fun selectDriverFile(file:File){
+        status.text="Analyzing ${file.name}…"
+        executor.execute{
+            val result=runCatching{DriverBundleAnalyzer.analyze(file).also{report->
+                require(report.isStructurallyValid){"Driver archive failed safety checks"}
+                require(report.installerType!="Recovery-flashable ZIP"){"Recovery-flashable ZIP cannot be injected into an APK"}
+                require(report.graphicsApi.contains("Vulkan",true)){"This APK patch route requires a Vulkan driver bundle"}
+                require(report.architectures.isEmpty()||report.architectures.any{it.contains("arm64-v8a")}){"Driver bundle has no arm64-v8a library"}
+            }}
+            runOnUiThread{if(result.isSuccess){driverFile=file;driverGpuFamily=result.getOrThrow().gpuFamily;turboControl?.isEnabled=driverGpuFamily.contains("Adreno",true);if(!driverGpuFamily.contains("Adreno",true)){turboEnabled=false;turboControl?.isChecked=false};status.text="Driver selected: ${file.name} · $driverGpuFamily"}else status.text="Driver selection failed: ${result.exceptionOrNull()?.message}"}
+        }
+    }
+    private fun openAngleForSelectedApp(){
+        val pkg=targetPackage
+        if(pkg.isNullOrBlank()){status.text="Choose an installed app / game first.";return}
+        startActivity(Intent(this,GamingToolsActivity::class.java).putExtra("target_package",pkg).putExtra("open_angle_controls",true))
+    }
     private fun showInstalledApps(){
         val apps=runCatching{
             packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
