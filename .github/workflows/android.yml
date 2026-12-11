@@ -60,6 +60,7 @@ jobs:
           mkdir -p third_party
           cp -a "$RUNNER_TEMP/libadrenotools" third_party/libadrenotools
           find . -name 'build.gradle.kts' -type f -exec sed -i 's/compileSdk = 37/compileSdk = 36/g' {} +
+          sed -i 's/ksp = "2.3.14"/ksp = "2.3.4"/' gradle/libs.versions.toml
           chmod +x ./gradlew
 
       - name: Build full standalone APK
