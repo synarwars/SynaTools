@@ -27,7 +27,7 @@ jobs:
           set -e
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 \
             "platforms;android-36" "platforms;android-37" \
             "build-tools;36.0.0" \
             "ndk;27.2.12479018" "ndk;28.2.13676358" \
