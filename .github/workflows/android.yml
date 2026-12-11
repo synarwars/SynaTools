@@ -140,6 +140,43 @@ jobs:
       - name: Build full standalone APK
         run: ./gradlew --no-daemon --no-configuration-cache --stacktrace -x :app:checkFullDebugAarMetadata :app:assembleFullDebug
 
+      - name: Launch-test SynZhui on Android ARM64 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: arm64-v8a
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            APK="$(find app/build/outputs/apk/full/debug -maxdepth 1 -name '*.apk' | head -n 1)"
+            test -n "$APK"
+            echo "Testing APK: $APK"
+            adb install -r "$APK"
+            BADGING="$(aapt dump badging "$APK")"
+            PACKAGE="$(printf '%s\\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+            ACTIVITY="$(printf '%s\\n' "$BADGING" | sed -n "s/^launchable-activity: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+            test -n "$PACKAGE"
+            test -n "$ACTIVITY"
+            echo "Launching $PACKAGE/$ACTIVITY"
+            adb logcat -c
+            adb shell am force-stop "$PACKAGE" || true
+            adb shell am start -W -n "$PACKAGE/$ACTIVITY"
+            sleep 20
+            adb logcat -d -t 5000 > "$RUNNER_TEMP/synzhui-logcat.txt"
+            if grep -E 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\\$NotFoundException|Process: ' "$RUNNER_TEMP/synzhui-logcat.txt"; then
+              echo 'SynZhui emitted a fatal startup error.'
+              exit 1
+            fi
+            PID="$(adb shell pidof "$PACKAGE" | tr -d '\\r')"
+            if [ -z "$PID" ]; then
+              echo 'SynZhui process exited after launch. Recent logcat:'
+              tail -n 250 "$RUNNER_TEMP/synzhui-logcat.txt"
+              exit 1
+            fi
+            echo "SynZhui remained running with PID $PID"
+
       - name: Diagnose ExtrasActivity compile source
         if: always()
         shell: bash
