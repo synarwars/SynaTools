@@ -2,6 +2,7 @@ package com.synzhui.app
 import android.net.Uri
 import android.content.Intent
 import android.app.PendingIntent
+import android.app.AlertDialog
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.ApplicationInfo
@@ -194,7 +195,9 @@ class AppPatchActivity:ComponentActivity(){
                     fun add(name:String,file:File){zip.putNextEntry(ZipEntry(name));file.inputStream().use{it.copyTo(zip)};zip.closeEntry()}
                     add("base.apk",base)
                     patchedSplits.forEachIndexed{index,file->add("split_"+index+".apk",file)}
-                    add("INSTALL.txt","Install all APKs together as a single package session. Do not install split APKs individually.\n")
+                    zip.putNextEntry(ZipEntry("INSTALL.txt"))
+                    zip.write("Install all APKs together as a single package session. Do not install split APKs individually.\n".toByteArray())
+                    zip.closeEntry()
                 }}?:error("Cannot create bundle output")
             }
             runOnUiThread{status.text=if(result.isSuccess)"Patched base and split APK bundle exported." else "Bundle export failed: "+(result.exceptionOrNull()?.message?:"unknown error")}
