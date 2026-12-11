@@ -72,9 +72,9 @@ class AppPatchActivity:ComponentActivity(){
         button("2. Choose driver from library (search)"){showStoredDrivers()}
         button("Import complete driver bundle (.zip / .adpkg)"){driverPicker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
         if(showVulkan){
-            button("Select target base APK manually"){apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
-            button("Select split APKs (optional)"){splitPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
             if(isVulkan){
+                button("Select target base APK manually"){apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
+                button("Select split APKs (optional)"){splitPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
                 val turbo=CheckBox(this).apply{text="Enable Adreno turbo profile (experimental)";setTextColor(silver);isChecked=false;isEnabled=false}
                 turboControl=turbo
                 turbo.setOnCheckedChangeListener{_,checked->turboEnabled=checked}
