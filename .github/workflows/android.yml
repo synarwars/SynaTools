@@ -1,27 +1,58 @@
 name: SynZhui Android Build
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+          java-version: '21'
+
+      - name: Install Android SDK components
+        shell: bash
+        run: |
+          set -e
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            "platforms;android-36" "platforms;android-37" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018" "ndk;28.2.13676358" \
+            "cmake;3.31.6"
+
+      - name: Fetch the two feature reference sources
+        shell: bash
+        run: |
+          git clone --depth 1 --recurse-submodules https://github.com/catsmoker/catsmoker-app.git "$RUNNER_TEMP/c-source"
+          git clone --depth 1 --recurse-submodules https://github.com/ulolol/Ka0SGFX.git "$RUNNER_TEMP/k-source"
+
+      - name: Assemble standalone SynZhui project
+        shell: bash
+        run: |
+          base64 -d scripts/assemble-synzhui.py.gz.b64 | gzip -dc > "$RUNNER_TEMP/assemble-synzhui.py"
+          python3 "$RUNNER_TEMP/assemble-synzhui.py" "$RUNNER_TEMP/c-source" "$RUNNER_TEMP/k-source" "$GITHUB_WORKSPACE"
+          chmod +x ./gradlew
+
+      - name: Build full standalone APK
+        run: ./gradlew --no-daemon --stacktrace :app:assembleFullDebug
+
+      - name: Upload SynZhui APK
         uses: actions/upload-artifact@v4
         with:
           name: SynZhui-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error
+          retention-days: 90
