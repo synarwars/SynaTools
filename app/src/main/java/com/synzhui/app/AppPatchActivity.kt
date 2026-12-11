@@ -50,7 +50,7 @@ class AppPatchActivity:ComponentActivity(){
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
     private fun render(){
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(dark);setPadding(dp(18),dp(18),dp(18),dp(12))}
-        root.addView(TextView(this).apply{text="SYNZHUI / PATCH APP";textSize=20f;typeface=Typeface.DEFAULT_BOLD;setTextColor(lime)})
+        root.addView(TextView(this).apply{text="SynZhui / DRIVER PATCH";textSize=20f;typeface=Typeface.DEFAULT_BOLD;setTextColor(lime)})
         status=TextView(this).apply{text="Select an Adreno Vulkan driver package and a target base APK.";textSize=12f;setTextColor(silver);setPadding(0,dp(12),0,dp(16))}
         root.addView(status)
         fun button(label:String,action:()->Unit){root.addView(TextView(this).apply{text=label;textSize=14f;gravity=android.view.Gravity.CENTER;setTextColor(dark);setBackgroundColor(lime);setPadding(dp(12),dp(14),dp(12),dp(14));isClickable=true;setOnClickListener{action()}},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})}
@@ -73,7 +73,7 @@ class AppPatchActivity:ComponentActivity(){
         button("Remove SynZhui patch / restore APK"){unpatch()}
         button("Install patched APK set"){installPatchedSet()}
         button("Back"){finish()}
-        root.addView(TextView(this).apply{text="This experimental custom Vulkan loader supports arm64 Android HAL driver bundles where the driver is compatible with libadrenotools. Device compatibility is not guaranteed. Adreno turbo is limited to Adreno. The APK is re-signed with the existing SynZhui/KaosGFX PKCS12 identity; back up app data and check signature requirements before replacing an installed app. Split APKs can be re-signed and installed together.";textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
+        root.addView(TextView(this).apply{text="This experimental custom Vulkan loader supports arm64 Android HAL driver bundles where the driver is compatible with libadrenotools. Device compatibility is not guaranteed. Adreno turbo is limited to Adreno. The APK is re-signed with the existing SynZhui PKCS12 signing identity; back up app data and check signature requirements before replacing an installed app. Split APKs can be re-signed and installed together.";textSize=11f;setTextColor(silver);setPadding(0,dp(18),0,0)})
         setContentView(root)
     }
     private fun copySelected(uri:Uri,isDriver:Boolean){
@@ -329,7 +329,7 @@ class AppPatchActivity:ComponentActivity(){
             return
         }
         AlertDialog.Builder(this).setTitle("Install patched app?")
-            .setMessage("The patch is signed with the SynZhui/KaosGFX key. If the original app is installed with a different signature, Android will reject the update. Back up its data first; you may need to uninstall the original before installing this patched package.")
+            .setMessage("The patch is signed with the SynZhui signing identity. If the original app is installed with a different signature, Android will reject the update. Back up its data first; you may need to uninstall the original before installing this patched package.")
             .setNegativeButton("Cancel",null).setPositiveButton("Continue"){_,_->performInstall(base)}.show()
     }
     private fun performInstall(base:File){

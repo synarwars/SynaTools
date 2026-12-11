@@ -100,16 +100,24 @@ class MainActivity : ComponentActivity() {
     private fun brand(subtitle: String) {
         body.addView(TextView(this).apply {
             text = "SYN"
-            textSize = 39f
-            letterSpacing = 0.08f
-            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC)
+            textSize = 42f
+            letterSpacing = -0.02f
+            typeface = Typeface.create("cursive", Typeface.BOLD_ITALIC)
             setTextColor(silver)
         })
         body.addView(TextView(this).apply {
-            text = "SynZhui  /  created by @synarwars"
+            text = "SynZhui"
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(silver)
+            setPadding(0, dp(2), 0, 0)
+        })
+        body.addView(TextView(this).apply {
+            text = "created by @synarwars"
             textSize = 12f
             letterSpacing = 0.04f
             setTextColor(lime)
+            setPadding(0, dp(2), 0, 0)
         })
         if (subtitle.isNotBlank()) {
             body.addView(TextView(this).apply {
@@ -123,7 +131,6 @@ class MainActivity : ComponentActivity() {
                 LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(14); bottomMargin = dp(16) })
         }
     }
-
     private fun section(text: String) {
         body.addView(TextView(this).apply {
             this.text = text.uppercase()
