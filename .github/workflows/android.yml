@@ -147,15 +147,15 @@ jobs:
               if 'import java.security.KeyStore' not in s:
                   raise SystemExit(f'KeyStore import missing in {p}')
               if 'import java.security.Security' not in s:
-                  s = s.replace('import java.security.KeyStore', 'import java.security.KeyStore\\nimport java.security.Security', 1)
+                  s = s.replace('import java.security.KeyStore', 'import java.security.KeyStore\nimport java.security.Security', 1)
               if 'import org.bouncycastle.jce.provider.BouncyCastleProvider' not in s:
-                  s = s.replace('import java.security.Security', 'import java.security.Security\\nimport org.bouncycastle.jce.provider.BouncyCastleProvider', 1)
-              pattern = r'(?m)^(\\s*)val ks = KeyStore\\.getInstance\\("PKCS12"\\)\\s*$'
+                  s = s.replace('import java.security.Security', 'import java.security.Security\nimport org.bouncycastle.jce.provider.BouncyCastleProvider', 1)
+              pattern = r'(?m)^(\s*)val ks = KeyStore\.getInstance\("PKCS12"\)\s*$'
               def replace_keystore(m):
                   indent = m.group(1)
-                  return (f'{indent}val bcProvider = BouncyCastleProvider()\\n'
-                          f'{indent}Security.removeProvider(bcProvider.name)\\n'
-                          f'{indent}Security.insertProviderAt(bcProvider, 1)\\n'
+                  return (f'{indent}val bcProvider = BouncyCastleProvider()\n'
+                          f'{indent}Security.removeProvider(bcProvider.name)\n'
+                          f'{indent}Security.insertProviderAt(bcProvider, 1)\n'
                           f'{indent}val ks = KeyStore.getInstance("PKCS12", bcProvider)')
               s, count = re.subn(pattern, replace_keystore, s)
               if count != 1 or 'KeyStore.getInstance("PKCS12")' in s:
@@ -176,7 +176,7 @@ jobs:
               if dep not in s:
                   if 'dependencies {' not in s:
                       raise SystemExit(f'No dependencies block in {gradle}')
-                  s = s.replace('dependencies {', 'dependencies {\\n    ' + dep, 1)
+                  s = s.replace('dependencies {', 'dependencies {\n    ' + dep, 1)
                   gradle.write_text(s)
               if dep not in gradle.read_text():
                   raise SystemExit(f'Bouncy Castle dependency missing in {gradle}')
@@ -184,7 +184,7 @@ jobs:
           print('Verified PKCS12 signer source:')
           for p in matches:
               print(p.read_text())
-          print('Verified dependency in:', *map(str, modules), sep='\\n')
+          print('Verified dependency in:', *map(str, modules), sep='\n')
           PY
           chmod +x ./gradlew
 
