@@ -29,6 +29,7 @@ class DriverCatalogActivity:ComponentActivity(){
         text("SYNZHUI / DRIVER CATALOG",20f,true)
         action("Import local ZIP / ADPKG"){importPicker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
         action("Refresh community releases"){loadCatalog()}
+        action("Open private driver library"){showStoredBundles()}
         text("Public GitHub release feeds. GPU compatibility is checked separately; download does not mean the driver is safe to apply.",12f,false)
         loadCatalog()
     }
@@ -36,7 +37,7 @@ class DriverCatalogActivity:ComponentActivity(){
     private fun action(s:String,onClick:()->Unit){list.addView(TextView(this).apply{text=s;textSize=14f;gravity=Gravity.CENTER;setTextColor(dark);setBackgroundColor(lime);setPadding(dp(10),dp(12),dp(10),dp(12));isClickable=true;setOnClickListener{onClick()}},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})}
     private val repos=listOf("The412Banner/Banners-Turnip","K11MCH1/AdrenoToolsDrivers","whitebelyash/AdrenoToolsDrivers","StevenMXZ/Adreno-Tools-Drivers","MrPurple666/purple-turnip","JimVulkan/Mali-PanVK")
     private fun loadCatalog(){
-        list.removeViews(3,(list.childCount-3).coerceAtLeast(0));text("Loading release catalog…",12f,false)
+        list.removeViews(4,(list.childCount-4).coerceAtLeast(0));text("Loading release catalog…",12f,false)
         executor.execute{
             val all=mutableListOf<CatalogAsset>();val errors=mutableListOf<String>()
             repos.forEach{repo->runCatching{
@@ -66,6 +67,26 @@ class DriverCatalogActivity:ComponentActivity(){
             }
         }
     }
+
+    private fun showStoredBundles(){
+        list.removeViews(4,(list.childCount-4).coerceAtLeast(0))
+        text("PRIVATE DRIVER LIBRARY",16f,true)
+        val dir=File(filesDir,"drivers")
+        val files=dir.listFiles()?.filter{it.isFile && (it.name.endsWith(".zip",true)||it.name.endsWith(".adpkg",true))}?.sortedBy{it.name}.orEmpty()
+        if(files.isEmpty())text("No imported driver packages yet.",12f,false)
+        files.forEach{file->
+            text(file.name,14f,true);text("${file.length()/1048576} MB · ${file.absolutePath}",10f,false)
+            action("Analyze package"){
+                executor.execute{
+                    val result=runCatching{DriverBundleAnalyzer.analyze(file)}
+                    runOnUiThread{AlertDialog.Builder(this).setTitle(file.name).setMessage(result.fold({"Files: ${it.fileCount}\nGPU: ${it.gpuFamily}\nAPI: ${it.graphicsApi}\nSHA-256: ${it.archiveSha256}\nInstaller: ${it.installerType}\n${it.riskWarnings.joinToString("\n")} "},{it.message?:"Analysis failed"})).setPositiveButton("OK",null).show()}
+                }
+            }
+            action("Patch selected target APK"){startActivity(Intent(this,AppPatchActivity::class.java).putExtra("driver_path",file.absolutePath))}
+            action("Delete package"){AlertDialog.Builder(this).setTitle("Delete driver package?").setMessage(file.name).setNegativeButton("Cancel",null).setPositiveButton("Delete"){_,_->file.delete();showStoredBundles()}.show()}
+        }
+    }
+
     private fun download(asset:CatalogAsset){
         val dir=File(filesDir,"drivers").apply{mkdirs()};val target=File(dir,asset.name)
         executor.execute{
