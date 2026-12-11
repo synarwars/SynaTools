@@ -71,12 +71,32 @@ public final class SynZhuiAppComponentFactory extends AppComponentFactory {
     private static void resolveOriginalFactory(ApplicationInfo info) {
         try {
             if (info.metaData == null) return;
-            String name = info.metaData.getString(ORIGINAL_FACTORY_KEY);
+            String name = readOriginalFactoryFromApk(info.sourceDir);
+            if ((name == null || name.trim().isEmpty()) && info.metaData != null) {
+                name = info.metaData.getString(ORIGINAL_FACTORY_KEY);
+            }
             if (name == null || name.trim().isEmpty()) return;
             Class<?> type = Class.forName(name, true, SynZhuiAppComponentFactory.class.getClassLoader());
             originalFactory = (AppComponentFactory) type.getDeclaredConstructor().newInstance();
         } catch (Throwable t) {
             Log.e(TAG, "Could not create original AppComponentFactory", t);
+        }
+    }
+
+    private static String readOriginalFactoryFromApk(String apkPath) {
+        try (ZipFile apk = new ZipFile(apkPath)) {
+            ZipEntry entry = apk.getEntry("assets/synzhui_original_factory.txt");
+            if (entry == null) return null;
+            try (InputStream in = apk.getInputStream(entry)) {
+                byte[] data = new byte[4096];
+                int count = in.read(data);
+                if (count <= 0) return null;
+                String value = new String(data, 0, count, java.nio.charset.StandardCharsets.UTF_8).trim();
+                return value.isEmpty() ? null : value;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not read original factory asset", t);
+            return null;
         }
     }
 
