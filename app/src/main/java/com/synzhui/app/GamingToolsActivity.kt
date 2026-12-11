@@ -30,7 +30,15 @@ class GamingToolsActivity : ComponentActivity() {
     private val openConfig=registerForActivityResult(ActivityResultContracts.OpenDocument()){if(it!=null)readConfig(it)}
     private val saveConfig=registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){if(it!=null)writeConfig(it)}
     private val saveModule=registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){if(it!=null)writeMagiskModule(it)}
-    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);renderHome()}
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState)
+        val target=intent.getStringExtra("target_package")
+        if(!target.isNullOrBlank()&&intent.getBooleanExtra("open_angle_controls",false)){
+            val info=runCatching{packageManager.getApplicationInfo(target,0)}.getOrNull()
+            if(info!=null){selectedPackage=target;showAppDetail(AppRow(packageManager.getApplicationLabel(info).toString(),target,info.category==ApplicationInfo.CATEGORY_GAME))}
+            else renderHome()
+        }else renderHome()
+    }
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
     private fun base(title:String){
         root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.rgb(15,17,19));setPadding(dp(18),dp(18),dp(18),dp(12))}
