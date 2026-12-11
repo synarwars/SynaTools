@@ -50,6 +50,7 @@ object RootZeroPatchEngine {
               case ",${'$'}CUR," in *",$packageName,"*) echo preexisting > "$STATE/optin/$packageName";; *) echo added > "$STATE/optin/$packageName";; esac
             fi
             mkdir -p "${'$'}MOD"
+            rm -rf "${'$'}MOD/system"
             unzip -oq $zipPath -d "${'$'}MOD"
             chmod 755 "${'$'}MOD"; chmod 644 "${'$'}MOD/module.prop" "${'$'}MOD/system.prop"
             if command -v magisk >/dev/null 2>&1; then magisk resetprop ro.gfx.driver.0 $carrierPkg || true
