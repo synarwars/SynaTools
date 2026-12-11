@@ -3,6 +3,8 @@ import android.net.Uri
 import android.content.Intent
 import android.app.PendingIntent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 import android.provider.Settings
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -53,6 +55,7 @@ class AppPatchActivity:ComponentActivity(){
         fun button(label:String,action:()->Unit){root.addView(TextView(this).apply{text=label;textSize=14f;gravity=android.view.Gravity.CENTER;setTextColor(dark);setBackgroundColor(lime);setPadding(dp(12),dp(14),dp(12),dp(14));isClickable=true;setOnClickListener{action()}},LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})}
         button("Select driver bundle (.zip / .adpkg)"){driverPicker.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
         button("Select target base APK"){apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
+        button("Choose installed app and auto-load APK splits"){showInstalledApps()}
         button("Select split APKs (optional)"){splitPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream","*/*"))}
         val turbo=CheckBox(this).apply{text="Enable Adreno turbo profile (experimental)";setTextColor(silver);isChecked=false;isEnabled=false}
         turboControl=turbo
@@ -132,6 +135,37 @@ class AppPatchActivity:ComponentActivity(){
                     status.text="SynZhui bootstrap removed. APK set is re-signed with the same package identity."
                     if(patchedSplits.isEmpty())outputPicker.launch("restored_"+apk.name) else bundlePicker.launch("restored_package_bundle.zip")
                 }else status.text="Unpatch failed: "+(result.exceptionOrNull()?.message?:"unknown error")
+            }
+        }
+    }
+
+    private fun showInstalledApps(){
+        val apps=runCatching{
+            packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
+                .filter{it.packageName!=packageName && packageManager.getLaunchIntentForPackage(it.packageName)!=null}
+                .sortedBy{packageManager.getApplicationLabel(it).toString().lowercase()}
+        }.getOrDefault(emptyList())
+        if(apps.isEmpty()){status.text="No launchable installed apps found.";return}
+        val labels=apps.map{packageManager.getApplicationLabel(it).toString()+" · "+it.packageName}.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Select installed target app").setItems(labels){_,which->copyInstalledApp(apps[which])}.setNegativeButton("Cancel",null).show()
+    }
+    private fun copyInstalledApp(info:ApplicationInfo){
+        status.text="Copying installed APK and split set…"
+        executor.execute{
+            val result=runCatching{
+                val base=File(cacheDir,"synzhui_installed_base.apk")
+                File(info.sourceDir).copyTo(base,true)
+                val splits=info.splitSourceDirs?.mapIndexed{index,path->
+                    val dest=File(cacheDir,"synzhui_installed_split_"+index+".apk")
+                    File(path).copyTo(dest,true);dest
+                }.orEmpty()
+                base to splits
+            }
+            runOnUiThread{
+                if(result.isSuccess){
+                    val (base,splits)=result.getOrThrow();apkFile=base;splitFiles=splits.toMutableList();targetPackage=info.packageName
+                    status.text="Target selected: "+packageManager.getApplicationLabel(info)+"\nPackage: "+info.packageName+"\nSplit APKs: "+splits.size
+                }else status.text="Could not read installed APK: "+(result.exceptionOrNull()?.message?:"unknown error")
             }
         }
     }
