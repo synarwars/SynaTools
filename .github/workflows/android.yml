@@ -172,7 +172,7 @@ jobs:
               raise SystemExit(f"Expected one SynZhuiApp.kt; found: {app_files}")
           app_file = app_files[0]
           app_source = app_file.read_text()
-          eager_call = "DriverPatchRuntime.initialize(this)"
+          eager_call = "dev.synzhui.driverpatch.DriverPatchRuntime.initialize(this)"
           if app_source.count(eager_call) != 1:
               raise SystemExit(f"Expected one eager initialization in {app_file}; found={app_source.count(eager_call)}")
           app_file.write_text(app_source.replace(eager_call, "// Driver Patch is initialized on demand from its activity.", 1))
