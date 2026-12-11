@@ -19,7 +19,10 @@ class AppPatchActivity:ComponentActivity(){
     private val driverPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)copySelected(uri,true)}
     private val apkPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)copySelected(uri,false)}
     private val outputPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")){uri->if(uri!=null)savePatched(uri)}
-    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);render()}
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState);render()
+        intent.getStringExtra("driver_path")?.let{path->File(path).takeIf{it.isFile}?.let{driverFile=it;status.text="Driver selected: "+it.name+"\nSelect the target base APK."}}
+    }
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
     private fun render(){
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(dark);setPadding(dp(18),dp(18),dp(18),dp(12))}
