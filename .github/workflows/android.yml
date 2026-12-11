@@ -179,8 +179,10 @@ jobs:
       - name: Build full standalone APK
         run: ./gradlew --no-daemon --no-configuration-cache --stacktrace -x :app:checkFullDebugAarMetadata :app:assembleFullDebug
 
-      - name: Launch-test SynZhui on Android ARM64 emulator
+      - name: Launch-test SynZhui on Android x86_64 emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 30
           target: default
