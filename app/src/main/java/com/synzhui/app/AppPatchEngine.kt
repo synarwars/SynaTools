@@ -44,15 +44,21 @@ object AppPatchEngine {
         try {
             val packageName=packageModule.packageName ?: error("APK package name could not be read")
             val manifest=packageModule.androidManifest ?: error("APK has no AndroidManifest.xml")
+            val currentExtract=manifest.applicationElement?.searchAttributeByResourceId(0x010104ea)?.valueAsString ?: "absent"
             val patched=patchBinaryManifest(manifest.bytes)
+            val originalExtract=if(patched.second) readTextAsset(apkFile,"assets/synzhui_original_extract_native_libs.txt") ?: "absent" else currentExtract
             packageModule.add(ByteInputSource(patched.first,"AndroidManifest.xml"))
             packageModule.removeInputSource("assets/synzhui_original_factory.txt")
             packageModule.add(ByteInputSource((patched.third ?: "").toByteArray(Charsets.UTF_8),"assets/synzhui_original_factory.txt"))
+            packageModule.removeInputSource("assets/synzhui_original_extract_native_libs.txt")
+            packageModule.add(ByteInputSource(originalExtract.toByteArray(Charsets.UTF_8),"assets/synzhui_original_extract_native_libs.txt"))
             val dexFiles=packageModule.listDexFiles()
             val dexNumber=dexFiles.mapNotNull{dexIndex(it.name)}.maxOrNull()?:0
             val dexName=if(patched.second) dexFiles.maxByOrNull{dexIndex(it.name)?:0}?.name ?: "classes2.dex"
                 else if(dexNumber==0)"classes.dex" else "classes${dexNumber+1}.dex"
             if(patched.second) packageModule.removeInputSource(dexName)
+            packageModule.removeInputSource("assets/synzhui_bootstrap_dex_name.txt")
+            packageModule.add(ByteInputSource(dexName.toByteArray(Charsets.UTF_8),"assets/synzhui_bootstrap_dex_name.txt"))
             val bootstrap=context.assets.open("synzhui_bootstrap.dex").use{it.readBytes()}
             packageModule.add(ByteInputSource(bootstrap,dexName))
             packageModule.removeInputSource("assets/synzhui_driver.zip")
@@ -81,6 +87,72 @@ object AppPatchEngine {
             packageModule.close()
             unsigned.delete()
         }
+    }
+
+    fun unpatchAdrenoApk(context:Context,inputApk:File,outputApk:File):File {
+        val module=ApkModule.loadApkFile(inputApk)
+        val unsigned=File.createTempFile("synzhui_unpatch_",".apk",context.cacheDir)
+        try {
+            val manifest=module.androidManifest ?: error("APK has no AndroidManifest.xml")
+            val originalFactory=readTextAsset(inputApk,"assets/synzhui_original_factory.txt")
+            val originalExtract=readTextAsset(inputApk,"assets/synzhui_original_extract_native_libs.txt") ?: "absent"
+            val dexName=readTextAsset(inputApk,"assets/synzhui_bootstrap_dex_name.txt")
+                ?: error("SynZhui bootstrap metadata is missing; this APK is not a supported patched package")
+            val restored=unpatchBinaryManifest(manifest.bytes,originalFactory,originalExtract)
+            module.add(ByteInputSource(restored,"AndroidManifest.xml"))
+            module.removeInputSource(dexName)
+            module.removeInputSource("assets/synzhui_driver.zip")
+            module.removeInputSource("assets/synzhui_original_factory.txt")
+            module.removeInputSource("assets/synzhui_original_extract_native_libs.txt")
+            module.removeInputSource("assets/synzhui_bootstrap_dex_name.txt")
+            module.removeInputSource("assets/synzhui_turbo.flag")
+            nativeNames.forEach{module.removeInputSource("lib/arm64-v8a/$it")}
+            module.removeDir("META-INF")
+            val aligner=com.reandroid.archive.writer.ZipAligner.apkAligner()
+            aligner.setFileAlignment(Pattern.compile(".*\\.so$"),16384)
+            val writer=module.createApkFileWriter(unsigned)
+            writer.zipAligner=aligner
+            writer.write()
+            writer.close()
+            signApk(context,unsigned,outputApk)
+            return outputApk
+        } finally {
+            module.close()
+            unsigned.delete()
+        }
+    }
+
+    private fun readTextAsset(apk:File,path:String):String? {
+        return runCatching {
+            java.util.zip.ZipFile(apk).use{zip->
+                val entry=zip.getEntry(path) ?: return@use null
+                zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use{it.readText().take(8192)}
+            }
+        }.getOrNull()
+    }
+
+    private fun unpatchBinaryManifest(bytes:ByteArray,originalFactory:String?,originalExtract:String):ByteArray {
+        val block=AndroidManifestBlock()
+        block.readBytes(ByteArrayInputStream(bytes))
+        val app=block.applicationElement ?: error("Manifest has no application element")
+        app.removeElements { element ->
+            if(element.name=="meta-data") {
+                val name=element.searchAttributeByResourceId(0x01010003)?:element.searchAttributeByName("name")
+                name?.valueAsString==ORIGINAL_FACTORY_META
+            } else false
+        }
+        val factory=app.searchAttributeByResourceId(0x0101057a)?:app.searchAttributeByName("appComponentFactory")
+        if(factory!=null) {
+            if(!originalFactory.isNullOrBlank()) factory.valueAsString=originalFactory
+            else app.removeAttribute(factory)
+        }
+        val extract=app.searchAttributeByResourceId(0x010104ea)?:app.searchAttributeByName("extractNativeLibs")
+        if(extract!=null) {
+            if(originalExtract=="true"||originalExtract=="false") extract.setValueAsBoolean(originalExtract.toBoolean())
+            else app.removeAttribute(extract)
+        }
+        block.refreshFull()
+        return block.bytes
     }
 
     private fun patchBinaryManifest(bytes:ByteArray):Triple<ByteArray,Boolean,String?> {
