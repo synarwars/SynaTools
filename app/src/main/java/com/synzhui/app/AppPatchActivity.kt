@@ -81,13 +81,22 @@ class AppPatchActivity:ComponentActivity(){
         status.text="Patching APK. Do not close SynZhui…"
         executor.execute{
             val output=File(cacheDir,"synzhui_patched_${System.currentTimeMillis()}.apk")
-            val result=runCatching{AppPatchEngine.patchAdrenoApk(this,apk,driver,output,turboEnabled)}
+            val result=runCatching{
+                val summary=AppPatchEngine.patchAdrenoApk(this,apk,driver,output,turboEnabled)
+                val signedSplits=splitFiles.mapIndexed{index,split->
+                    val target=File(cacheDir,"synzhui_signed_split_"+index+".apk")
+                    val splitPackage=AppPatchEngine.resignSplitApk(this,split,target)
+                    require(splitPackage==summary.packageName){"Split package mismatch: $splitPackage"}
+                    target
+                }
+                summary to signedSplits
+            }
             runOnUiThread{
                 if(result.isSuccess){
-                    patchedFile=output
-                    val summary=result.getOrThrow()
-                    status.text="Patch completed for ${summary.packageName}\nInjected: ${summary.injectedDex}\nNative libraries: ${summary.nativeLibraries.size}\nChoose where to save the patched APK."
-                    outputPicker.launch(summary.packageName+"_synzhui.apk")
+                    val (summary,signedSplits)=result.getOrThrow()
+                    patchedFile=output;patchedSplits=signedSplits.toMutableList();targetPackage=summary.packageName
+                    status.text="Patch completed for ${summary.packageName}\nInjected: ${summary.injectedDex}\nNative libraries: ${summary.nativeLibraries.size}\nRe-signed split APKs: ${signedSplits.size}"
+                    if(signedSplits.isEmpty())outputPicker.launch(summary.packageName+"_synzhui.apk") else bundlePicker.launch(summary.packageName+"_synzhui_bundle.zip")
                 }else status.text="Patch failed: ${result.exceptionOrNull()?.message}"
             }
         }
