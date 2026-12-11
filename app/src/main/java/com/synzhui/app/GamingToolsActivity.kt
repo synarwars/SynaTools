@@ -247,6 +247,24 @@ class GamingToolsActivity : ComponentActivity() {
     private fun setAngleFor(pkg:String,enable:Boolean){
         Thread{
             val result=runCatching{
+                val anglePackages=listOf("org.chromium.angle","com.android.angle","com.google.android.angle")
+                val anglePackage=anglePackages.firstOrNull{candidate->
+                    runCatching{packageManager.getPackageInfo(candidate,0)}.isSuccess
+                }
+                if(enable){
+                    require(anglePackage!=null){
+                        "ANGLE runtime is not installed. Install a compatible ANGLE package first; a driver ZIP alone cannot register itself as Android's ANGLE runtime."
+                    }
+                    val targetInfo=packageManager.getApplicationInfo(pkg,0)
+                    val debuggable=(targetInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE)!=0
+                    val rootCheck=runCatching{
+                        val p=Runtime.getRuntime().exec(arrayOf("su","-c","id"))
+                        p.waitFor(5,java.util.concurrent.TimeUnit.SECONDS)&&p.exitValue()==0&&p.inputStream.bufferedReader().use{it.readText()}.contains("uid=0")
+                    }.getOrDefault(false)
+                    require(debuggable||rootCheck){
+                        "Android only permits ANGLE for debuggable apps or with root access. Shizuku shell alone cannot bypass this platform restriction."
+                    }
+                }
                 fun readSetting(key:String):String{
                     val output=executePrivileged("settings get global $key | tail -n 1").trim()
                     return if(output=="null")"" else output
@@ -259,14 +277,20 @@ class GamingToolsActivity : ComponentActivity() {
                 if(enable){
                     if(index>=0)values[index]="angle" else{packages.add(pkg);values.add("angle")}
                 }else if(index>=0){packages.removeAt(index);values.removeAt(index)}
-                val command=if(packages.isEmpty()){
-                    "settings delete global angle_gl_driver_selection_pkgs; settings delete global angle_gl_driver_selection_values"
+                val commands=mutableListOf<String>()
+                if(enable)commands+="settings put global angle_debug_package "+q(anglePackage!!)
+                if(packages.isEmpty()){
+                    commands+="settings delete global angle_gl_driver_selection_pkgs"
+                    commands+="settings delete global angle_gl_driver_selection_values"
+                    if(!enable)commands+="settings delete global angle_debug_package"
                 }else{
-                    "settings put global angle_gl_driver_selection_pkgs "+q(packages.joinToString(","))+"; settings put global angle_gl_driver_selection_values "+q(values.joinToString(","))
+                    commands+="settings put global angle_gl_driver_selection_pkgs "+q(packages.joinToString(","))
+                    commands+="settings put global angle_gl_driver_selection_values "+q(values.joinToString(","))
                 }
-                executePrivileged(command)
+                executePrivileged(commands.joinToString("; "))
+                if(enable)"ANGLE runtime: $anglePackage\\nTarget: $pkg\\nSelection: angle" else "Target: $pkg\\nSelection: native/default"
             }
-            runOnUiThread{AlertDialog.Builder(this).setTitle("ANGLE setting").setMessage(result.getOrElse{"Could not update ANGLE: "+(it.message?:"Root or Shizuku permission is required")}).setPositiveButton("OK",null).show()}
+            runOnUiThread{AlertDialog.Builder(this).setTitle("OpenGL ES / ANGLE").setMessage(result.getOrElse{"Could not update ANGLE: "+(it.message?:"Root access is required")}).setPositiveButton("OK",null).show()}
         }.start()
     }
     private fun showLogs(){base("GRAPHICS LOGS");addButton("Capture recent graphics logcat"){runPrivileged("logcat -d -t 500 -v time | grep -iE 'vulkan|turnip|mesa|angle|adreno|graphicsenvironment|synzhui' | tail -n 180")};addNote("Read-only log capture. Android may restrict access.")}
