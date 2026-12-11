@@ -61,6 +61,17 @@ jobs:
           cp -a "$RUNNER_TEMP/libadrenotools" third_party/libadrenotools
           find . -name 'build.gradle.kts' -type f -exec sed -i 's/compileSdk = 37/compileSdk = 36/g' {} +
           sed -i 's/ksp = "2.3.14"/ksp = "2.3.4"/' gradle/libs.versions.toml
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/full/java/com/synzhui/app/screens/gaming/network/VpnFirewallService.kt")
+          if p.exists():
+              s = p.read_text()
+              s = s.replace(
+                  "Intent(this, MainActivity::class.java)",
+                  "packageManager.getLaunchIntentForPackage(packageName) ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)"
+              )
+              p.write_text(s)
+          PY
           chmod +x ./gradlew
 
       - name: Build full standalone APK
