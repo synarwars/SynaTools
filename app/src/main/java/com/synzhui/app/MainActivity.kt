@@ -303,11 +303,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun showDisplayDiagnostics() {
         val metrics = android.util.DisplayMetrics()
-        @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealMetrics(metrics)
-        @Suppress("DEPRECATION")
         val refreshRate = windowManager.defaultDisplay.refreshRate
         note("Resolution: ${metrics.widthPixels} × ${metrics.heightPixels}\nDensity: ${metrics.densityDpi} dpi\nRefresh rate: ${"%.2f".format(refreshRate)} Hz")
     }
