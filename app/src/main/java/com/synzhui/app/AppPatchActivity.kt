@@ -150,7 +150,7 @@ class AppPatchActivity:ComponentActivity(){
         val names=apps.map{packageManager.getApplicationLabel(it).toString()+" · "+it.packageName}
         val filtered=names.toMutableList()
         val adapter=ArrayAdapter(this,android.R.layout.simple_list_item_1,filtered)
-        val search=EditText(this).apply{hint="Search app name or package";singleLine=true;setTextColor(silver);setHintTextColor(Color.GRAY)}
+        val search=EditText(this).apply{hint="Search app name or package";isSingleLine=true;setTextColor(silver);setHintTextColor(Color.GRAY)}
         val list=ListView(this).apply{this.adapter=adapter}
         val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(search);addView(list,LinearLayout.LayoutParams(-1,dp(360)))}
         val dialog=AlertDialog.Builder(this).setTitle("Select installed target app").setView(content).setNegativeButton("Cancel",null).create()
