@@ -187,7 +187,7 @@ jobs:
               raise SystemExit("Pinned PKCS12 keystore failed password/alias validation")
 
           source = signer.read_text()
-          source = source.replace("import org.bouncycastle.jce.provider.BouncyCastleProvider\\n", "")
+          source = source.replace("import org.bouncycastle.jce.provider.BouncyCastleProvider\n", "")
           source = source.replace('KeyStore.getInstance("PKCS12", BouncyCastleProvider())',
                                   'KeyStore.getInstance("PKCS12")')
           if 'KeyStore.getInstance("PKCS12")' not in source:
@@ -198,10 +198,10 @@ jobs:
 
           gradle_file = module / "build.gradle.kts"
           gradle = gradle_file.read_text()
-          gradle = "\\n".join(
+          gradle = "\n".join(
               line for line in gradle.splitlines()
               if "org.bouncycastle:bcprov-jdk18on" not in line
-          ) + "\\n"
+          ) + "\n"
           gradle_file.write_text(gradle)
 
           app_files = list(Path("app/src").rglob("SynZhuiApp.kt"))
