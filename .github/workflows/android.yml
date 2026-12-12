@@ -55,12 +55,34 @@ jobs:
           wc -c "$RUNNER_TEMP/assemble-synzhui.py"
           python3 -m py_compile "$RUNNER_TEMP/assemble-synzhui.py"
           python3 -u "$RUNNER_TEMP/assemble-synzhui.py" "$RUNNER_TEMP/c-source" "$RUNNER_TEMP/k-source" "$GITHUB_WORKSPACE"
+          # KSP 2.3.14 is published on Maven Central. The generated settings
+          # previously exposed Google only to pluginManagement, preventing
+          # Gradle from resolving the KSP plugin marker.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = [Path("settings.gradle.kts"), Path("settings.gradle")]
+          settings = next((p for p in candidates if p.exists()), None)
+          if settings is None:
+              raise SystemExit("Generated Gradle settings file was not found")
+          source = settings.read_text()
+          pattern = r"(pluginManagement\s*\{\s*repositories\s*\{)"
+          updated, count = re.subn(pattern, r"\1\n        mavenCentral()", source, count=1)
+          if count == 0:
+              if "pluginManagement" in source:
+                  raise SystemExit("Could not safely locate pluginManagement repositories block")
+              updated = "pluginManagement {\n    repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()\n    }\n}\n\n" + source
+          if "pluginManagement" not in updated or "mavenCentral()" not in updated:
+              raise SystemExit("Maven Central was not added to pluginManagement")
+          settings.write_text(updated)
+          print("Configured plugin repositories in", settings)
+          print("\n".join(line for line in updated.splitlines() if any(x in line for x in ("pluginManagement", "repositories", "google()", "mavenCentral()", "gradlePluginPortal()"))))
+          PY
           cp "$RUNNER_TEMP/synzhui-readme.md" README.md
           find driver-privileged -type f -name '*.kt' -exec sed -i 's/KAOS_ROOT_DIR/SYNZHUI_ROOT_DIR/g' {} + || true
           mkdir -p third_party
           cp -a "$RUNNER_TEMP/libadrenotools" third_party/libadrenotools
           find . -name 'build.gradle.kts' -type f -exec sed -i 's/compileSdk = 37/compileSdk = 36/g' {} +
-          sed -i 's/ksp = "2.3.14"/ksp = "2.3.14"/' gradle/libs.versions.toml
           python3 - <<'PY'
           from pathlib import Path
           for p in Path("app").rglob("*.kt"):
