@@ -187,21 +187,29 @@ jobs:
               raise SystemExit("Pinned PKCS12 keystore failed password/alias validation")
 
           source = signer.read_text()
-          source = source.replace("import org.bouncycastle.jce.provider.BouncyCastleProvider\n", "")
-          source = source.replace('KeyStore.getInstance("PKCS12", BouncyCastleProvider())',
-                                  'KeyStore.getInstance("PKCS12")')
-          if 'KeyStore.getInstance("PKCS12")' not in source:
-              raise SystemExit(f"Expected standard PKCS12 loading in {signer}")
-          if "BouncyCastleProvider" in source:
-              raise SystemExit(f"Unexpected Bouncy Castle provider reference remains in {signer}")
+          if "import org.bouncycastle.jce.provider.BouncyCastleProvider" not in source:
+              source = source.replace(
+                  "import java.security.KeyStore",
+                  "import java.security.KeyStore\\nimport org.bouncycastle.jce.provider.BouncyCastleProvider"
+              )
+          source = source.replace(
+              'KeyStore.getInstance("PKCS12")',
+              'KeyStore.getInstance("PKCS12", BouncyCastleProvider())'
+          )
+          if 'KeyStore.getInstance("PKCS12", BouncyCastleProvider())' not in source:
+              raise SystemExit(f"Explicit Bouncy Castle PKCS12 provider was not configured in {signer}")
           signer.write_text(source)
 
           gradle_file = module / "build.gradle.kts"
           gradle = gradle_file.read_text()
-          gradle = "\n".join(
-              line for line in gradle.splitlines()
-              if "org.bouncycastle:bcprov-jdk18on" not in line
-          ) + "\n"
+          if "org.bouncycastle:bcprov-jdk18on" not in gradle:
+              gradle = gradle.replace(
+                  "dependencies {",
+                  'dependencies {\\n    implementation("org.bouncycastle:bcprov-jdk18on:1.80")',
+                  1
+              )
+          if "org.bouncycastle:bcprov-jdk18on:1.80" not in gradle:
+              raise SystemExit("Bouncy Castle provider dependency was not added to the patcher module")
           gradle_file.write_text(gradle)
 
           app_files = list(Path("app/src").rglob("SynZhuiApp.kt"))
@@ -338,6 +346,26 @@ jobs:
             exit 1
           fi
           echo "SynZhui remained running with PID $PID"
+
+          # Exercise Driver Patch activity startup and signing-engine initialization.
+          DRIVER_COMPONENT="$PACKAGE/dev.synzhui.driverpatch.ui.DriverPatchActivity"
+          echo "Opening Driver Patch screen: $DRIVER_COMPONENT"
+          adb shell am force-stop "$PACKAGE"
+          adb shell am start -n "$DRIVER_COMPONENT"
+          sleep 12
+          adb logcat -b all -d -v threadtime > "$RUNNER_TEMP/synzhui-logcat.txt" || true
+          if grep -Eq 'Driver Patch initialization failed|No installed provider supports this key|PKCS12KeyStoreSpi|lateinit property patcherEngine|FATAL EXCEPTION|Fatal signal' "$RUNNER_TEMP/synzhui-logcat.txt"; then
+            echo 'Driver Patch initialization or activity startup failed:'
+            grep -n -A 100 -B 30 -E 'Driver Patch initialization failed|No installed provider supports this key|PKCS12KeyStoreSpi|lateinit property patcherEngine|FATAL EXCEPTION|Fatal signal' "$RUNNER_TEMP/synzhui-logcat.txt" || true
+            exit 1
+          fi
+          DRIVER_PID="$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
+          if [[ -z "$DRIVER_PID" ]]; then
+            echo 'SynZhui exited while opening Driver Patch. Recent logcat:'
+            tail -n 300 "$RUNNER_TEMP/synzhui-logcat.txt"
+            exit 1
+          fi
+          echo "Driver Patch screen opened without initialization errors; process PID $DRIVER_PID"
           TEST_SCRIPT
           chmod +x "$RUNNER_TEMP/synzhui-launch-test.sh"
 
