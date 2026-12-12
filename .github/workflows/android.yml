@@ -296,9 +296,10 @@ jobs:
           sleep 25
           HOME_PID="$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
           sleep 8
-          adb logcat -d -t 10000 > "$RUNNER_TEMP/synzhui-logcat.txt" || true
-          if grep -E 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\$NotFoundException' "$RUNNER_TEMP/synzhui-logcat.txt"; then
-            echo 'SynZhui emitted a fatal startup error.'
+          adb logcat -b all -d -v threadtime > "$RUNNER_TEMP/synzhui-logcat.txt" || true
+          if grep -Eq 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\$NotFoundException' "$RUNNER_TEMP/synzhui-logcat.txt"; then
+            echo 'SynZhui emitted a fatal startup error. Full exception and stack trace:'
+            grep -n -A 100 -B 30 -E 'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|NoClassDefFoundError|ClassNotFoundException|Resources\$NotFoundException' "$RUNNER_TEMP/synzhui-logcat.txt" || true
             exit 1
           fi
           if [[ -z "$HOME_PID" ]]; then
@@ -307,7 +308,7 @@ jobs:
             exit 1
           fi
           sleep 8
-          adb logcat -d -t 12000 > "$RUNNER_TEMP/synzhui-logcat.txt" || true
+          adb logcat -b all -d -v threadtime > "$RUNNER_TEMP/synzhui-logcat.txt" || true
           PID="$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
           if [[ -z "$PID" ]]; then
             echo 'SynZhui process exited after launch. Recent logcat:'
@@ -335,6 +336,15 @@ jobs:
         shell: bash
         run: |
           find app -name 'ExtrasActivity.kt' -type f -print -exec awk 'NR==147 || NR==198 { print FNR ": " $0 }' {} \;
+
+      - name: Upload SynZhui crash diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SynZhui-crash-diagnostics
+          path: ${{ runner.temp }}/synzhui-logcat.txt
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload SynZhui APK
         if: success()
