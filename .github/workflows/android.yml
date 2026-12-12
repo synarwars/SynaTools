@@ -153,6 +153,7 @@ jobs:
           # Restore the exact pinned upstream PKCS12 resource and validate it before compiling.
           python3 - <<'PY'
           from pathlib import Path
+          import os
           import shutil
           import subprocess
 
@@ -166,7 +167,7 @@ jobs:
           if not (module / "build.gradle.kts").exists():
               raise SystemExit(f"Cannot locate patcher Gradle module for {signer}")
 
-          upstream_keystore = Path("$RUNNER_TEMP/k-source/patcher/src/main/resources/kaosgfx_signing.p12")
+          upstream_keystore = Path(os.environ["RUNNER_TEMP"]) / "k-source/patcher/src/main/resources/kaosgfx_signing.p12"
           if not upstream_keystore.is_file():
               raise SystemExit(f"Pinned upstream signing keystore is missing: {upstream_keystore}")
           resource_dir = module / "src/main/resources"
