@@ -190,7 +190,7 @@ jobs:
           if "import org.bouncycastle.jce.provider.BouncyCastleProvider" not in source:
               source = source.replace(
                   "import java.security.KeyStore",
-                  "import java.security.KeyStore\\nimport org.bouncycastle.jce.provider.BouncyCastleProvider"
+                  "import java.security.KeyStore\nimport org.bouncycastle.jce.provider.BouncyCastleProvider"
               )
           source = source.replace(
               'KeyStore.getInstance("PKCS12")',
@@ -205,7 +205,7 @@ jobs:
           if "org.bouncycastle:bcprov-jdk18on" not in gradle:
               gradle = gradle.replace(
                   "dependencies {",
-                  'dependencies {\\n    implementation("org.bouncycastle:bcprov-jdk18on:1.80")',
+                  'dependencies {\n    implementation("org.bouncycastle:bcprov-jdk18on:1.80")',
                   1
               )
           if "org.bouncycastle:bcprov-jdk18on:1.80" not in gradle:
